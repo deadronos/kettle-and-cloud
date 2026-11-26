@@ -1,0 +1,7 @@
+{
+  "semi": true,
+  "singleQuote": true,
+  "tabWidth": 2,
+  "trailingComma": "all",
+  "ignorePatterns": ["dist", "public", "scripts", "pnpm-lock.yaml"]
+}
