@@ -39,6 +39,12 @@ export interface HerbDef {
   modelPath: string;
 }
 
+export function assetUrl(relativePath: string): string {
+  const base = import.meta.env.BASE_URL;
+  const clean = relativePath.replace(/^\/+/, '');
+  return `${base}${clean}`;
+}
+
 export const HERB_DEFS: readonly HerbDef[] = [
   {
     kind: 'chamomile',
@@ -49,7 +55,7 @@ export const HERB_DEFS: readonly HerbDef[] = [
     blossomColor: '#f7d959',
     waterNeeded: 4,
     baseTeaValue: 6,
-    modelPath: '/assets/models/herb_chamomile.glb',
+    modelPath: assetUrl('assets/models/herb_chamomile.glb'),
   },
   {
     kind: 'mint',
@@ -61,7 +67,7 @@ export const HERB_DEFS: readonly HerbDef[] = [
     waterNeeded: 5,
     baseTeaValue: 16,
     unlockUpgrade: 'planter_mint',
-    modelPath: '/assets/models/herb_mint.glb',
+    modelPath: assetUrl('assets/models/herb_mint.glb'),
   },
   {
     kind: 'jasmine',
@@ -73,7 +79,7 @@ export const HERB_DEFS: readonly HerbDef[] = [
     waterNeeded: 6,
     baseTeaValue: 42,
     unlockUpgrade: 'planter_jasmine',
-    modelPath: '/assets/models/herb_jasmine.glb',
+    modelPath: assetUrl('assets/models/herb_jasmine.glb'),
   },
   {
     kind: 'matcha',
@@ -85,7 +91,7 @@ export const HERB_DEFS: readonly HerbDef[] = [
     waterNeeded: 7,
     baseTeaValue: 110,
     unlockUpgrade: 'planter_matcha',
-    modelPath: '/assets/models/herb_matcha.glb',
+    modelPath: assetUrl('assets/models/herb_matcha.glb'),
   },
 ] as const;
 

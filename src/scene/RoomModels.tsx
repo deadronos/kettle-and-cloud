@@ -4,7 +4,7 @@ import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { flowEngine } from '../game/flowEngine';
 import { useGameStore } from '../game/store';
-import { HERB_DEFS, ROOM_POSITIONS, type HerbDef } from '../game/types';
+import { HERB_DEFS, ROOM_POSITIONS, assetUrl, type HerbDef } from '../game/types';
 
 function useClonedGLTF(path: string): THREE.Group {
   const { scene } = useGLTF(path);
@@ -21,12 +21,14 @@ function useClonedGLTF(path: string): THREE.Group {
 }
 
 export function RoomShell() {
-  const model = useClonedGLTF('/assets/models/room_shell.glb');
+  const model = useClonedGLTF(assetUrl('assets/models/room_shell.glb'));
   return <primitive object={model} />;
 }
 
 export function KettleUnit({ isCopper }: { isCopper: boolean }) {
-  const path = isCopper ? '/assets/models/copper_kettle.glb' : '/assets/models/kettle.glb';
+  const path = isCopper
+    ? assetUrl('assets/models/copper_kettle.glb')
+    : assetUrl('assets/models/kettle.glb');
   const model = useClonedGLTF(path);
   const groupRef = useRef<THREE.Group>(null);
   const lightRef = useRef<THREE.PointLight>(null);
@@ -82,7 +84,7 @@ export function KettleUnit({ isCopper }: { isCopper: boolean }) {
 }
 
 export function CloudUnit({ index }: { index: number }) {
-  const model = useClonedGLTF('/assets/models/cloud.glb');
+  const model = useClonedGLTF(assetUrl('assets/models/cloud.glb'));
   const groupRef = useRef<THREE.Group>(null);
   const ceremoniesHeld = useGameStore((s) => s.ceremoniesHeld);
 
@@ -150,7 +152,7 @@ export function CloudUnit({ index }: { index: number }) {
 }
 
 export function HerbPlanterUnit({ def }: { def: HerbDef }) {
-  const planterModel = useClonedGLTF('/assets/models/planter.glb');
+  const planterModel = useClonedGLTF(assetUrl('assets/models/planter.glb'));
   const herbModel = useClonedGLTF(def.modelPath);
   const herbRef = useRef<THREE.Group>(null);
   const ringRef = useRef<THREE.Mesh>(null);
@@ -205,10 +207,10 @@ export function HerbPlanterUnit({ def }: { def: HerbDef }) {
 }
 
 export function TeaServiceUnit() {
-  const teapotModel = useClonedGLTF('/assets/models/teapot.glb');
-  const cup1 = useClonedGLTF('/assets/models/teacup.glb');
-  const cup2 = useClonedGLTF('/assets/models/teacup.glb');
-  const cup3 = useClonedGLTF('/assets/models/teacup.glb');
+  const teapotModel = useClonedGLTF(assetUrl('assets/models/teapot.glb'));
+  const cup1 = useClonedGLTF(assetUrl('assets/models/teacup.glb'));
+  const cup2 = useClonedGLTF(assetUrl('assets/models/teacup.glb'));
+  const cup3 = useClonedGLTF(assetUrl('assets/models/teacup.glb'));
 
   const teapotRef = useRef<THREE.Group>(null);
   const pourArcRef = useRef<THREE.Mesh>(null);
@@ -300,7 +302,7 @@ export function LanternUnit({
   position: [number, number, number];
   index: number;
 }) {
-  const model = useClonedGLTF('/assets/models/lantern.glb');
+  const model = useClonedGLTF(assetUrl('assets/models/lantern.glb'));
   const ref = useRef<THREE.Group>(null);
 
   useFrame((state) => {
@@ -325,7 +327,7 @@ export function LanternUnit({
 }
 
 export function TeaCatUnit() {
-  const model = useClonedGLTF('/assets/models/tea_cat.glb');
+  const model = useClonedGLTF(assetUrl('assets/models/tea_cat.glb'));
   const ref = useRef<THREE.Group>(null);
 
   useFrame((state) => {
@@ -359,15 +361,15 @@ export function TeaCatUnit() {
 }
 
 // Preload all Blender-generated GLB assets
-useGLTF.preload('/assets/models/room_shell.glb');
-useGLTF.preload('/assets/models/kettle.glb');
-useGLTF.preload('/assets/models/copper_kettle.glb');
-useGLTF.preload('/assets/models/cloud.glb');
-useGLTF.preload('/assets/models/planter.glb');
-useGLTF.preload('/assets/models/teapot.glb');
-useGLTF.preload('/assets/models/teacup.glb');
-useGLTF.preload('/assets/models/lantern.glb');
-useGLTF.preload('/assets/models/tea_cat.glb');
+useGLTF.preload(assetUrl('assets/models/room_shell.glb'));
+useGLTF.preload(assetUrl('assets/models/kettle.glb'));
+useGLTF.preload(assetUrl('assets/models/copper_kettle.glb'));
+useGLTF.preload(assetUrl('assets/models/cloud.glb'));
+useGLTF.preload(assetUrl('assets/models/planter.glb'));
+useGLTF.preload(assetUrl('assets/models/teapot.glb'));
+useGLTF.preload(assetUrl('assets/models/teacup.glb'));
+useGLTF.preload(assetUrl('assets/models/lantern.glb'));
+useGLTF.preload(assetUrl('assets/models/tea_cat.glb'));
 for (const h of HERB_DEFS) {
   useGLTF.preload(h.modelPath);
 }
