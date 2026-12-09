@@ -40,6 +40,7 @@ export function TeaRoomHud() {
   const purrBoostUntil = useGameStore((s) => s.purrBoostUntil);
   const offlineBanner = useGameStore((s) => s.offlineBanner);
   const telemetry = useGameStore((s) => s.telemetry);
+  const activeBlend = useGameStore((s) => s.activeBlend);
 
   const buyUpgrade = useGameStore((s) => s.buyUpgrade);
   const setMood = useGameStore((s) => s.setMood);
@@ -168,6 +169,35 @@ export function TeaRoomHud() {
             <Leaf size={13} /> {telemetry.leavesPerMin}/m
           </span>
         </div>
+
+        {activeBlend && (
+          <div
+            className="blend-pill"
+            aria-label={`Active tea blend: ${activeBlend.name}, ${activeBlend.buffLabel}`}
+          >
+            <div className="blend-pill-top">
+              <span className="blend-title">
+                <span
+                  className="blend-swatch"
+                  style={{ backgroundColor: activeBlend.liquidColor }}
+                  aria-hidden="true"
+                />
+                <span>{activeBlend.name}</span>
+              </span>
+              <span className="blend-timer">{activeBlend.remainingSec}s</span>
+            </div>
+            <div className="blend-buff">{activeBlend.buffLabel}</div>
+            <div className="blend-progress-track" aria-hidden="true">
+              <div
+                className="blend-progress-fill"
+                style={{
+                  width: `${Math.max(4, Math.min(100, (activeBlend.remainingSec / activeBlend.durationSec) * 100))}%`,
+                  backgroundColor: activeBlend.liquidColor,
+                }}
+              />
+            </div>
+          </div>
+        )}
       </header>
 
       {/* Top-Right: Mood, Audio, Motion Pause, Ceremony Modal */}

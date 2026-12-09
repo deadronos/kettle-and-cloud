@@ -2,6 +2,38 @@ export type RoomMood = 'morning' | 'golden' | 'twilight';
 
 export type HerbKind = 'chamomile' | 'mint' | 'jasmine' | 'matcha';
 
+export type BlendId =
+  | 'calm_mist'
+  | 'jade_cloud'
+  | 'moonpetal'
+  | 'forest_dew'
+  | 'meadow_breeze'
+  | 'starlight_mint'
+  | 'grand_harmony';
+
+export interface TeaBlendDef {
+  id: BlendId;
+  name: string;
+  herbs: readonly HerbKind[];
+  liquidColor: string;
+  steamTint: string;
+  buffLabel: string;
+  durationSec: number;
+  cloudDriftMultiplier?: number;
+  goldenChanceBonus?: number;
+  steepMultiplier?: number;
+}
+
+export interface ActiveBlendSnapshot {
+  id: BlendId;
+  name: string;
+  liquidColor: string;
+  steamTint: string;
+  buffLabel: string;
+  remainingSec: number;
+  durationSec: number;
+}
+
 export type UpgradeId =
   | 'hearth_embers'
   | 'copper_kettle'
@@ -236,4 +268,126 @@ export function formatTea(value: number): string {
   if (value >= 10_000) return `${(value / 1_000).toFixed(1)}k`;
   if (value >= 1_000) return `${(value / 1_000).toFixed(2)}k`;
   return Math.floor(value).toLocaleString();
+}
+
+export const HERB_INFUSION_COLORS: Record<HerbKind, { liquid: string; steam: string }> = {
+  chamomile: { liquid: '#e5a93c', steam: '#fbf3d8' },
+  mint: { liquid: '#58b88a', steam: '#d4f5e4' },
+  jasmine: { liquid: '#f2d974', steam: '#fff6d1' },
+  matcha: { liquid: '#4da656', steam: '#cdecc9' },
+};
+
+export const TEA_BLENDS: readonly TeaBlendDef[] = [
+  {
+    id: 'grand_harmony',
+    name: 'Grand Harmony',
+    herbs: ['chamomile', 'mint', 'jasmine', 'matcha'],
+    liquidColor: '#eab949',
+    steamTint: '#ffe8a3',
+    buffLabel: '+35% Steep · +15% Gold Rain · +25% Drift',
+    durationSec: 24,
+    steepMultiplier: 1.35,
+    goldenChanceBonus: 0.15,
+    cloudDriftMultiplier: 1.25,
+  },
+  {
+    id: 'calm_mist',
+    name: 'Calm Mist',
+    herbs: ['chamomile', 'mint'],
+    liquidColor: '#72c7b6',
+    steamTint: '#c8f5ec',
+    buffLabel: '+30% Cloud Drift',
+    durationSec: 18,
+    cloudDriftMultiplier: 1.3,
+  },
+  {
+    id: 'jade_cloud',
+    name: 'Jade Cloud',
+    herbs: ['jasmine', 'matcha'],
+    liquidColor: '#56b870',
+    steamTint: '#c8f7d4',
+    buffLabel: '+30% Steep Value',
+    durationSec: 18,
+    steepMultiplier: 1.3,
+  },
+  {
+    id: 'moonpetal',
+    name: 'Moonpetal',
+    herbs: ['chamomile', 'jasmine'],
+    liquidColor: '#efd469',
+    steamTint: '#fff0b8',
+    buffLabel: '+14% Golden Rain',
+    durationSec: 18,
+    goldenChanceBonus: 0.14,
+  },
+  {
+    id: 'forest_dew',
+    name: 'Forest Dew',
+    herbs: ['mint', 'matcha'],
+    liquidColor: '#3b9b6a',
+    steamTint: '#b4ebd0',
+    buffLabel: '+25% Drift · +15% Steep',
+    durationSec: 18,
+    cloudDriftMultiplier: 1.25,
+    steepMultiplier: 1.15,
+  },
+  {
+    id: 'meadow_breeze',
+    name: 'Meadow Breeze',
+    herbs: ['chamomile', 'matcha'],
+    liquidColor: '#98c45e',
+    steamTint: '#dcf2b8',
+    buffLabel: '+22% Steep Value',
+    durationSec: 18,
+    steepMultiplier: 1.22,
+  },
+  {
+    id: 'starlight_mint',
+    name: 'Starlight Mint',
+    herbs: ['mint', 'jasmine'],
+    liquidColor: '#75d6b0',
+    steamTint: '#d4fceb',
+    buffLabel: '+10% Gold Rain · +20% Drift',
+    durationSec: 18,
+    goldenChanceBonus: 0.1,
+    cloudDriftMultiplier: 1.2,
+  },
+] as const;
+
+/**
+ * Resolves the active tea blend from a chronological list of recently steeped herbs.
+ * All 4 distinct herbs activate Grand Harmony; otherwise the 2 most recent distinct
+ * herbs resolve to their corresponding blend.
+ */
+export function resolveTeaBlend(recentHerbs: readonly HerbKind[]): TeaBlendDef | null {
+  const distinctRecent: HerbKind[] = [];
+  for (let i = recentHerbs.length - 1; i >= 0; i--) {
+    const kind = recentHerbs[i];
+    if (!distinctRecent.includes(kind)) {
+      distinctRecent.push(kind);
+    }
+  }
+
+  if (distinctRecent.length >= 4) {
+    return TEA_BLENDS[0];
+  }
+
+  if (distinctRecent.length >= 2) {
+    const [a, b] = distinctRecent;
+    return (
+      TEA_BLENDS.find(
+        (blend) => blend.herbs.length === 2 && blend.herbs.includes(a) && blend.herbs.includes(b),
+      ) ?? null
+    );
+  }
+
+  return null;
+}
+
+/**
+ * Computes the cloud weather visual tier (1..4) from cloud & sunbeam upgrades.
+ */
+export function getCloudWeatherTier(cloudNurseryLevel: number, goldenDewLevel: number): number {
+  const score = cloudNurseryLevel + (goldenDewLevel >= 1 ? 1 : 0) + (goldenDewLevel >= 3 ? 1 : 0);
+  return Math.min(4, 1 + score);
 }

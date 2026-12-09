@@ -1,6 +1,13 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { HERB_DEFS, UPGRADE_DEFS, getUpgradeCost, type RoomMood, type UpgradeId } from './types';
+import {
+  HERB_DEFS,
+  UPGRADE_DEFS,
+  getUpgradeCost,
+  type ActiveBlendSnapshot,
+  type RoomMood,
+  type UpgradeId,
+} from './types';
 
 export interface TelemetrySnapshot {
   steamPerMin: number;
@@ -26,6 +33,7 @@ interface GameState {
   lastSavedAt: number;
   offlineBanner: { seconds: number; earned: number } | null;
   telemetry: TelemetrySnapshot;
+  activeBlend: ActiveBlendSnapshot | null;
 
   addTea: (amount: number, brewedCup?: boolean) => void;
   buyUpgrade: (id: UpgradeId) => boolean;
@@ -34,6 +42,7 @@ interface GameState {
   toggleMotionPaused: () => void;
   triggerPurrBoost: () => void;
   setTelemetry: (t: TelemetrySnapshot) => void;
+  setActiveBlend: (blend: ActiveBlendSnapshot | null) => void;
   dismissOfflineBanner: () => void;
   performCeremony: () => boolean;
   resetSave: () => void;
@@ -111,6 +120,7 @@ export const useGameStore = create<GameState>()(
         activeDrops: 0,
         activeLeaves: 0,
       },
+      activeBlend: null,
 
       addTea: (amount, brewedCup = false) =>
         set((state) => ({
@@ -150,6 +160,8 @@ export const useGameStore = create<GameState>()(
 
       setTelemetry: (telemetry) => set({ telemetry }),
 
+      setActiveBlend: (activeBlend) => set({ activeBlend }),
+
       dismissOfflineBanner: () => set({ offlineBanner: null }),
 
       performCeremony: () => {
@@ -162,6 +174,7 @@ export const useGameStore = create<GameState>()(
           ceremoniesHeld: state.ceremoniesHeld + 1,
           aromaEssence: state.aromaEssence + gain,
           purrBoostUntil: 0,
+          activeBlend: null,
           lastSavedAt: Date.now(),
         });
         return true;
@@ -177,6 +190,7 @@ export const useGameStore = create<GameState>()(
           upgrades: { ...DEFAULT_UPGRADES },
           mood: 'golden',
           purrBoostUntil: 0,
+          activeBlend: null,
           lastSavedAt: Date.now(),
           offlineBanner: null,
         }),

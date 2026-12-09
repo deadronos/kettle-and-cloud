@@ -7,6 +7,7 @@ import { HERB_DEFS, ROOM_POSITIONS, type RoomMood } from '../game/types';
 import { FlowParticles } from './FlowParticles';
 import {
   CloudUnit,
+  GoldenSunbeams,
   HerbPlanterUnit,
   KettleUnit,
   LanternUnit,
@@ -118,6 +119,8 @@ function TeaRoomContents() {
         {Array.from({ length: cloudCount }, (_, idx) => (
           <CloudUnit key={idx} index={idx} />
         ))}
+
+        <GoldenSunbeams mood={mood} />
 
         {unlockedHerbs.map((def) => (
           <HerbPlanterUnit key={def.kind} def={def} />
