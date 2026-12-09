@@ -6,6 +6,7 @@ import {
   UPGRADE_DEFS,
   getMilestoneBonuses,
   getUpgradeCost,
+  type ActiveBlendSnapshot,
   type HerbKind,
   type KeepsakeId,
   type LifetimeStats,
@@ -60,6 +61,7 @@ interface GameState extends PersistedGameData {
   offlineBanner: { seconds: number; earned: number } | null;
   sessionEpoch: number;
   telemetry: TelemetrySnapshot;
+  activeBlend: ActiveBlendSnapshot | null;
 
   addTea: (amount: number, brewedCup?: boolean) => void;
   buyUpgrade: (id: UpgradeId) => boolean;
@@ -80,6 +82,7 @@ interface GameState extends PersistedGameData {
   toggleDrawer: () => void;
   triggerPurrBoost: () => void;
   setTelemetry: (t: TelemetrySnapshot) => void;
+  setActiveBlend: (blend: ActiveBlendSnapshot | null) => void;
   dismissOfflineBanner: () => void;
   performCeremony: () => boolean;
   resetSave: () => void;
@@ -380,6 +383,7 @@ export const useGameStore = create<GameState>()(
         activeDrops: 0,
         activeLeaves: 0,
       },
+      activeBlend: null,
 
       addTea: (amount, brewedCup = false) =>
         set((state) => ({
@@ -535,6 +539,8 @@ export const useGameStore = create<GameState>()(
 
       setTelemetry: (telemetry) => set({ telemetry }),
 
+      setActiveBlend: (activeBlend) => set({ activeBlend }),
+
       dismissOfflineBanner: () => set({ offlineBanner: null }),
 
       performCeremony: () => {
@@ -554,6 +560,7 @@ export const useGameStore = create<GameState>()(
           ceremoniesHeld: state.ceremoniesHeld + 1,
           aromaEssence: state.aromaEssence + gain,
           purrBoostUntil: 0,
+          activeBlend: null,
           sessionEpoch: state.sessionEpoch + 1,
           lastSavedAt: Date.now(),
         });
@@ -574,6 +581,7 @@ export const useGameStore = create<GameState>()(
           discoveredHerbs: { ...DEFAULT_DISCOVERED_HERBS },
           mood: 'golden',
           purrBoostUntil: 0,
+          activeBlend: null,
           lastSavedAt: Date.now(),
           offlineBanner: null,
           sessionEpoch: state.sessionEpoch + 1,
