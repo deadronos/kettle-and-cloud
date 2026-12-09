@@ -2,6 +2,7 @@ import { Suspense, useEffect, useRef, useState, type ComponentRef } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber';
 import { ContactShadows, OrbitControls, Sparkles } from '@react-three/drei';
 import * as THREE from 'three';
+import { updateAmbientAudio } from '../game/audio';
 import { flowEngine } from '../game/flowEngine';
 import { useGameStore } from '../game/store';
 import { HERB_DEFS, ROOM_POSITIONS, type RoomMood } from '../game/types';
@@ -71,9 +72,12 @@ const RIGHT_DRAWER_MEDIA_QUERY = '(min-width: 721px)';
 
 function SimulationTicker() {
   useFrame((_state, delta) => {
-    if (!useGameStore.getState().motionPaused) {
+    const paused = useGameStore.getState().motionPaused;
+    if (!paused) {
       flowEngine.step(delta);
     }
+    const { steamRate, rainRate } = flowEngine.getAudioFlowMetrics();
+    updateAmbientAudio(delta, steamRate, rainRate, paused);
   });
   return null;
 }

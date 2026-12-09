@@ -4,6 +4,7 @@
 
   --surface: rgba(252, 248, 240, 0.84);
   --surface-strong: rgba(255, 252, 246, 0.94);
+  --popover-surface: rgba(255, 252, 246, 0.98);
   --surface-border: rgba(112, 86, 58, 0.16);
   --ink: #34271c;
   --ink-muted: #705b47;
@@ -18,6 +19,7 @@
 .mood-twilight {
   --surface: rgba(31, 35, 52, 0.82);
   --surface-strong: rgba(36, 41, 61, 0.95);
+  --popover-surface: rgba(34, 39, 58, 0.98);
   --surface-border: rgba(226, 206, 178, 0.16);
   --ink: #f4ece0;
   --ink-muted: #b7b0c2;
@@ -245,13 +247,22 @@ body,
   position: fixed;
   top: 18px;
   right: 18px;
+  z-index: 30;
   display: flex;
   align-items: center;
   gap: 10px;
 }
 
-.mood-bar,
 .action-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 999px;
+}
+
+.mood-bar {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -283,6 +294,172 @@ body,
 .icon-btn.is-active {
   background: var(--accent);
   color: #fffaf3;
+}
+
+.icon-btn.is-popover-open {
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.audio-control-wrap {
+  display: flex;
+  align-items: center;
+}
+
+.audio-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: 292px;
+  max-width: calc(100vw - 36px);
+  padding: 13px 14px;
+  border-radius: 16px;
+  background: var(--popover-surface);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  box-shadow: 0 16px 38px rgba(32, 22, 12, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 40;
+}
+
+.audio-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--surface-border);
+}
+
+.audio-popover-title {
+  font-family: var(--font-display);
+  font-size: 0.94rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.audio-all-btn {
+  border: 1px solid var(--surface-border);
+  background: var(--surface);
+  color: var(--ink-muted);
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-family: var(--font-sans);
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background-color 0.16s ease,
+    color 0.16s ease,
+    border-color 0.16s ease;
+}
+
+.audio-all-btn:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: rgba(184, 102, 58, 0.35);
+}
+
+.audio-channel {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--surface-border);
+  transition:
+    border-color 0.18s ease,
+    opacity 0.18s ease;
+}
+
+.audio-channel.is-enabled {
+  border-color: rgba(184, 102, 58, 0.32);
+}
+
+.audio-channel.is-muted .audio-slider-row {
+  opacity: 0.52;
+}
+
+.audio-channel-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.audio-channel-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.audio-channel-hint {
+  font-size: 0.68rem;
+  font-weight: 500;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.audio-switch {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  padding: 2px;
+  border: none;
+  border-radius: 999px;
+  background: rgba(112, 91, 71, 0.28);
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  transition: background-color 0.18s ease;
+}
+
+.audio-switch.is-on {
+  background: var(--accent);
+}
+
+.audio-switch-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fffaf3;
+  box-shadow: 0 1px 3px rgba(24, 16, 8, 0.25);
+  transition: transform 0.18s ease;
+}
+
+.audio-switch.is-on .audio-switch-thumb {
+  transform: translateX(16px);
+}
+
+.audio-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition: opacity 0.18s ease;
+}
+
+.audio-slider {
+  flex: 1;
+  height: 4px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.audio-pct {
+  min-width: 32px;
+  text-align: right;
+  font-size: 0.7rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
 }
 
 .ceremony-btn {

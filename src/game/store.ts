@@ -31,6 +31,10 @@ interface GameState {
   upgrades: Record<UpgradeId, number>;
   mood: RoomMood;
   soundEnabled: boolean;
+  ambienceEnabled: boolean;
+  sfxEnabled: boolean;
+  ambienceVolume: number;
+  sfxVolume: number;
   motionPaused: boolean;
   drawerOpen: boolean;
   purrBoostUntil: number;
@@ -42,6 +46,12 @@ interface GameState {
   buyUpgrade: (id: UpgradeId) => boolean;
   setMood: (mood: RoomMood) => void;
   toggleSound: () => void;
+  toggleAmbience: () => void;
+  toggleSfx: () => void;
+  setAmbienceEnabled: (enabled: boolean) => void;
+  setSfxEnabled: (enabled: boolean) => void;
+  setAmbienceVolume: (volume: number) => void;
+  setSfxVolume: (volume: number) => void;
   toggleMotionPaused: () => void;
   setDrawerOpen: (open: boolean) => void;
   toggleDrawer: () => void;
@@ -52,6 +62,8 @@ interface GameState {
   resetSave: () => void;
   applyOfflineProgress: () => void;
 }
+
+const clampVolume = (v: number): number => Math.min(1, Math.max(0, v));
 
 const DEFAULT_UPGRADES: Record<UpgradeId, number> = {
   hearth_embers: 0,
@@ -132,6 +144,10 @@ export const useGameStore = create<GameState>()(
       upgrades: { ...DEFAULT_UPGRADES },
       mood: 'golden',
       soundEnabled: false,
+      ambienceEnabled: false,
+      sfxEnabled: false,
+      ambienceVolume: 0.6,
+      sfxVolume: 0.75,
       motionPaused: false,
       drawerOpen: typeof window !== 'undefined' ? window.innerWidth >= 1080 : true,
       purrBoostUntil: 0,
@@ -177,7 +193,59 @@ export const useGameStore = create<GameState>()(
 
       setMood: (mood) => set({ mood }),
 
-      toggleSound: () => set((state) => ({ soundEnabled: !state.soundEnabled })),
+      toggleSound: () =>
+        set((state) => {
+          const next = !(state.ambienceEnabled || state.sfxEnabled);
+          return {
+            soundEnabled: next,
+            ambienceEnabled: next,
+            sfxEnabled: next,
+          };
+        }),
+
+      toggleAmbience: () =>
+        set((state) => {
+          const nextAmbience = !state.ambienceEnabled;
+          return {
+            ambienceEnabled: nextAmbience,
+            ambienceVolume: nextAmbience && state.ambienceVolume <= 0 ? 0.5 : state.ambienceVolume,
+            soundEnabled: nextAmbience || state.sfxEnabled,
+          };
+        }),
+
+      toggleSfx: () =>
+        set((state) => {
+          const nextSfx = !state.sfxEnabled;
+          return {
+            sfxEnabled: nextSfx,
+            sfxVolume: nextSfx && state.sfxVolume <= 0 ? 0.65 : state.sfxVolume,
+            soundEnabled: state.ambienceEnabled || nextSfx,
+          };
+        }),
+
+      setAmbienceEnabled: (enabled) =>
+        set((state) => ({
+          ambienceEnabled: enabled,
+          ambienceVolume: enabled && state.ambienceVolume <= 0 ? 0.5 : state.ambienceVolume,
+          soundEnabled: enabled || state.sfxEnabled,
+        })),
+
+      setSfxEnabled: (enabled) =>
+        set((state) => ({
+          sfxEnabled: enabled,
+          sfxVolume: enabled && state.sfxVolume <= 0 ? 0.65 : state.sfxVolume,
+          soundEnabled: state.ambienceEnabled || enabled,
+        })),
+
+      setAmbienceVolume: (volume) =>
+        set({
+          ambienceVolume: clampVolume(volume),
+        }),
+
+      setSfxVolume: (volume) =>
+        set({
+          sfxVolume: clampVolume(volume),
+        }),
 
       toggleMotionPaused: () => set((state) => ({ motionPaused: !state.motionPaused })),
 
@@ -252,8 +320,44 @@ export const useGameStore = create<GameState>()(
         aromaEssence: state.aromaEssence,
         upgrades: state.upgrades,
         mood: state.mood,
+        soundEnabled: state.soundEnabled,
+        ambienceEnabled: state.ambienceEnabled,
+        sfxEnabled: state.sfxEnabled,
+        ambienceVolume: state.ambienceVolume,
+        sfxVolume: state.sfxVolume,
         lastSavedAt: state.lastSavedAt,
       }),
+      merge: (persistedState, currentState) => {
+        const persisted = (persistedState as Partial<GameState> | undefined) ?? {};
+        const legacySound =
+          typeof persisted.soundEnabled === 'boolean' ? persisted.soundEnabled : undefined;
+        const ambienceEnabled =
+          typeof persisted.ambienceEnabled === 'boolean'
+            ? persisted.ambienceEnabled
+            : (legacySound ?? currentState.ambienceEnabled);
+        const sfxEnabled =
+          typeof persisted.sfxEnabled === 'boolean'
+            ? persisted.sfxEnabled
+            : (legacySound ?? currentState.sfxEnabled);
+        const ambienceVolume =
+          typeof persisted.ambienceVolume === 'number' && Number.isFinite(persisted.ambienceVolume)
+            ? clampVolume(persisted.ambienceVolume)
+            : currentState.ambienceVolume;
+        const sfxVolume =
+          typeof persisted.sfxVolume === 'number' && Number.isFinite(persisted.sfxVolume)
+            ? clampVolume(persisted.sfxVolume)
+            : currentState.sfxVolume;
+
+        return {
+          ...currentState,
+          ...persisted,
+          ambienceEnabled,
+          sfxEnabled,
+          ambienceVolume,
+          sfxVolume,
+          soundEnabled: ambienceEnabled || sfxEnabled,
+        };
+      },
     },
   ),
 );
