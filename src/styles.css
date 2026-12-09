@@ -917,10 +917,454 @@ dialog.ceremony-dialog::backdrop {
 .btn-ghost-danger {
   background: transparent;
   color: #b5473c;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .btn-ghost-danger:hover {
   background: rgba(181, 71, 60, 0.12);
+}
+
+.btn-danger-solid {
+  border-radius: 11px;
+  padding: 9px 14px;
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  border: none;
+  background: #b5473c;
+  color: #fffaf3;
+}
+
+.btn-danger-solid:hover {
+  background: #9c382e;
+}
+
+.btn-compact {
+  padding: 6px 11px;
+  font-size: 0.76rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.dialog-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dialog-title-group {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.dialog-title-icon {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.dialog-actions-end {
+  justify-content: flex-end;
+}
+
+.ceremony-wide-dialog,
+.journal-dialog {
+  max-width: 600px;
+  max-height: min(90vh, 780px);
+}
+
+.settings-dialog {
+  max-width: 480px;
+}
+
+.dialog-scroll-body {
+  overflow-y: auto;
+  max-height: 48vh;
+  padding-right: 4px;
+}
+
+/* Tea Journal */
+.journal-bonus-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: var(--sage-soft);
+  color: var(--sage);
+  font-size: 0.77rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.journal-tabs {
+  border-bottom: 1px solid var(--surface-border);
+  padding-bottom: 8px;
+}
+
+.journal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.journal-item {
+  padding: 11px 13px;
+  border-radius: 13px;
+  background: var(--surface);
+  border: 1px solid var(--surface-border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.journal-item.is-unlocked {
+  border-color: rgba(74, 120, 86, 0.36);
+}
+
+.journal-item.is-locked {
+  opacity: 0.76;
+}
+
+.journal-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.blend-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.herb-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid var(--surface-border);
+  flex-shrink: 0;
+}
+
+.journal-item-name {
+  font-weight: 700;
+  font-size: 0.88rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.inline-icon {
+  color: var(--gold);
+}
+
+.journal-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.journal-badge.is-complete {
+  background: var(--sage-soft);
+  color: var(--sage);
+}
+
+.journal-item-desc {
+  margin: 0;
+  font-size: 0.77rem;
+  line-height: 1.4;
+  color: var(--ink-muted);
+}
+
+.journal-item-meta {
+  font-size: 0.71rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.progress-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-border);
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--sage);
+  transition: width 0.2s ease;
+}
+
+.journal-bonus-tag {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--sage);
+}
+
+/* Ceremony Keepsakes */
+.keepsake-section {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.keepsake-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.keepsake-header h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.02rem;
+  font-weight: 600;
+}
+
+.aroma-chip {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  color: var(--gold);
+  background: rgba(235, 179, 52, 0.16);
+  border: 1px solid rgba(235, 179, 52, 0.3);
+}
+
+.keepsake-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 9px;
+}
+
+.keepsake-card {
+  padding: 10px 11px;
+  border-radius: 13px;
+  background: var(--surface);
+  border: 1px solid var(--surface-border);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.keepsake-card.is-owned {
+  border-color: rgba(74, 120, 86, 0.42);
+  background: var(--sage-soft);
+}
+
+.keepsake-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.keepsake-name {
+  font-weight: 700;
+  font-size: 0.82rem;
+  line-height: 1.25;
+}
+
+.keepsake-cost-pill,
+.keepsake-owned-pill {
+  font-size: 0.67rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.keepsake-cost-pill {
+  background: rgba(235, 179, 52, 0.16);
+  color: var(--gold);
+}
+
+.keepsake-owned-pill {
+  background: var(--sage-soft);
+  color: var(--sage);
+}
+
+.keepsake-desc {
+  margin: 0;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  color: var(--ink-muted);
+  flex: 1;
+}
+
+.keepsake-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.keepsake-effect {
+  font-size: 0.69rem;
+  font-weight: 600;
+  color: var(--sage);
+  line-height: 1.25;
+}
+
+.btn-keepsake {
+  border: none;
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--accent);
+  color: #fffaf3;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.btn-keepsake:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+/* Settings & Save Management */
+.settings-section {
+  padding: 12px 13px;
+  border-radius: 13px;
+  background: var(--surface);
+  border: 1px solid var(--surface-border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settings-section h2 {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.settings-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.settings-label {
+  font-size: 0.88rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.settings-hint {
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--ink-muted);
+}
+
+.save-field,
+.save-textarea {
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid var(--surface-border);
+  background: var(--surface-strong);
+  color: var(--ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.74rem;
+  padding: 8px 10px;
+  resize: vertical;
+}
+
+.settings-import-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.settings-feedback {
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.settings-feedback.is-success {
+  color: var(--sage);
+}
+
+.settings-feedback.is-error {
+  color: #b5473c;
+}
+
+.danger-zone {
+  border-color: rgba(181, 71, 60, 0.25);
+}
+
+.danger-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.reset-confirm-box {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.reset-confirm-text {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #b5473c;
+}
+
+.reset-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 600px) {
+  .keepsake-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 @keyframes gentle-pulse {

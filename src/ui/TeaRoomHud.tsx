@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import {
   Bell,
+  BookOpen,
   ChevronLeft,
   ChevronRight,
   CloudRain,
@@ -10,6 +11,7 @@ import {
   Moon,
   Pause,
   Play,
+  Settings,
   Sparkles,
   Sun,
   Sunrise,
@@ -25,6 +27,9 @@ import {
   type RoomMood,
   type UpgradeDef,
 } from '../game/types';
+import { CeremonyDialog } from './CeremonyDialog';
+import { SettingsDialog } from './SettingsDialog';
+import { TeaJournalDialog } from './TeaJournalDialog';
 
 type TabFilter = 'all' | UpgradeDef['category'];
 
@@ -32,7 +37,6 @@ export function TeaRoomHud() {
   const tea = useGameStore((s) => s.tea);
   const lifetimeTea = useGameStore((s) => s.lifetimeTea);
   const totalCupsBrewed = useGameStore((s) => s.totalCupsBrewed);
-  const ceremoniesHeld = useGameStore((s) => s.ceremoniesHeld);
   const aromaEssence = useGameStore((s) => s.aromaEssence);
   const upgrades = useGameStore((s) => s.upgrades);
   const mood = useGameStore((s) => s.mood);
@@ -57,15 +61,14 @@ export function TeaRoomHud() {
   const setDrawerOpen = useGameStore((s) => s.setDrawerOpen);
   const toggleDrawer = useGameStore((s) => s.toggleDrawer);
   const dismissOfflineBanner = useGameStore((s) => s.dismissOfflineBanner);
-  const performCeremony = useGameStore((s) => s.performCeremony);
-  const resetSave = useGameStore((s) => s.resetSave);
 
   const [audioPopoverOpen, setAudioPopoverOpen] = useState(false);
   const [tab, setTab] = useState<TabFilter>('all');
   const [now, setNow] = useState(() => Date.now());
-  const dialogRef = useRef<HTMLDialogElement>(null);
+  const ceremonyDialogRef = useRef<HTMLDialogElement>(null);
+  const journalDialogRef = useRef<HTMLDialogElement>(null);
+  const settingsDialogRef = useRef<HTMLDialogElement>(null);
   const audioControlRef = useRef<HTMLDivElement>(null);
-  const dialogTitleId = useId();
   const audioPopoverId = useId();
   const ambienceSliderId = useId();
   const sfxSliderId = useId();
@@ -105,53 +108,6 @@ export function TeaRoomHud() {
     };
   }, [audioPopoverOpen]);
 
-  // Fallback light-dismiss for browsers without native dialog closedBy support
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-
-    const handleClose = () => {
-      const action = dialog.returnValue;
-      dialog.returnValue = '';
-      if (action === 'ceremony') {
-        performCeremony();
-      } else if (action === 'reset') {
-        resetSave();
-      }
-    };
-    dialog.addEventListener('close', handleClose);
-
-    if ('closedBy' in HTMLDialogElement.prototype) {
-      return () => {
-        dialog.removeEventListener('close', handleClose);
-      };
-    }
-
-    const isOutside = (e: PointerEvent) => {
-      const r = dialog.getBoundingClientRect();
-      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-    };
-
-    let pressedOutside = false;
-    const onPointerDown = (e: PointerEvent) => {
-      pressedOutside = isOutside(e);
-    };
-    const onPointerUp = (e: PointerEvent) => {
-      if (pressedOutside && isOutside(e)) {
-        dialog.close();
-      }
-    };
-
-    dialog.addEventListener('pointerdown', onPointerDown);
-    dialog.addEventListener('pointerup', onPointerUp);
-
-    return () => {
-      dialog.removeEventListener('close', handleClose);
-      dialog.removeEventListener('pointerdown', onPointerDown);
-      dialog.removeEventListener('pointerup', onPointerUp);
-    };
-  }, [performCeremony, resetSave]);
-
   const aromaProgress = getNextAromaProgress(lifetimeTea, aromaEssence);
   const ceremonyReward = aromaProgress.claimable;
   const aromaPct = Math.round(aromaProgress.progress * 100);
@@ -170,7 +126,17 @@ export function TeaRoomHud() {
 
   const openCeremonyDialog = () => {
     setAudioPopoverOpen(false);
-    dialogRef.current?.showModal();
+    ceremonyDialogRef.current?.showModal();
+  };
+
+  const openJournalDialog = () => {
+    setAudioPopoverOpen(false);
+    journalDialogRef.current?.showModal();
+  };
+
+  const openSettingsDialog = () => {
+    setAudioPopoverOpen(false);
+    settingsDialogRef.current?.showModal();
   };
 
   const handleToggleAudioPopover = () => {
@@ -405,6 +371,26 @@ export function TeaRoomHud() {
 
           <button
             type="button"
+            className="icon-btn"
+            onClick={openJournalDialog}
+            aria-label="Open tea journal"
+            title="Tea Journal"
+          >
+            <BookOpen size={16} />
+          </button>
+
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={openSettingsDialog}
+            aria-label="Open tea room settings"
+            title="Save & Settings"
+          >
+            <Settings size={16} />
+          </button>
+
+          <button
+            type="button"
             className={`ceremony-btn ${ceremonyReward > 0 ? 'is-ready' : ''}`}
             onClick={openCeremonyDialog}
             title={
@@ -543,90 +529,9 @@ export function TeaRoomHud() {
         </div>
       </aside>
 
-      {/* Native Modal Dialog: Moonlight Tea Ceremony (Prestige) & Ledger */}
-      <dialog
-        ref={dialogRef}
-        className="ceremony-dialog"
-        aria-labelledby={dialogTitleId}
-        {...({ closedby: 'any' } as Record<string, string>)}
-      >
-        <h1 id={dialogTitleId} className="dialog-title">
-          Moonlight Tea Ceremony
-        </h1>
-        <p className="dialog-lead">
-          Gather the lingering fragrance of your tea room into permanent{' '}
-          <strong>Aroma Essence</strong>. Hosting a ceremony resets your current Tea and shelf
-          upgrades, while infusing every future brew with deeper warmth and golden steam.
-        </p>
-
-        <div className="ledger-grid">
-          <div className="ledger-cell">
-            <span className="ledger-label">Lifetime Tea</span>
-            <strong>{formatTea(lifetimeTea)}</strong>
-          </div>
-          <div className="ledger-cell">
-            <span className="ledger-label">Ceremonies Held</span>
-            <strong>{ceremoniesHeld}</strong>
-          </div>
-          <div className="ledger-cell">
-            <span className="ledger-label">Current Aroma</span>
-            <strong>
-              {aromaEssence} ({aromaMult.toFixed(1)}x)
-            </strong>
-          </div>
-          <div className="ledger-cell highlight">
-            <span className="ledger-label">Essence on Ceremony</span>
-            <strong>+{ceremonyReward} Aroma</strong>
-          </div>
-        </div>
-
-        <div className="dialog-aroma-progress">
-          <div className="aroma-progress-head">
-            <span className="aroma-progress-label">
-              Progress to Aroma #{aromaProgress.nextTotal}
-            </span>
-            <span className="aroma-progress-value">
-              {formatTea(lifetimeTea)} / {formatTea(aromaProgress.nextThresholdTea)} Tea ({aromaPct}
-              %)
-            </span>
-          </div>
-          <div
-            className="aroma-progress-track"
-            role="progressbar"
-            aria-label="Progress toward next Moonlight Ceremony Aroma point"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={aromaPct}
-          >
-            <div className="aroma-progress-fill" style={{ width: `${aromaPct}%` }} />
-          </div>
-        </div>
-
-        <p className="dialog-note">
-          {ceremonyReward > 0
-            ? `Hosting now grants +${ceremonyReward} Aroma Essence (new multiplier: ${getAromaMultiplier(aromaEssence + ceremonyReward).toFixed(1)}x).`
-            : `Brew ${formatTea(aromaProgress.teaRemaining)} more lifetime Tea to distill your next Aroma Essence.`}
-        </p>
-
-        <form method="dialog" className="dialog-actions">
-          <button type="submit" value="reset" className="btn-ghost-danger">
-            Reset Save
-          </button>
-          <div className="dialog-actions-right">
-            <button type="submit" value="cancel" className="btn-secondary" autoFocus>
-              Close
-            </button>
-            <button
-              type="submit"
-              value="ceremony"
-              className="btn-primary"
-              disabled={ceremonyReward <= 0}
-            >
-              Host Ceremony (+{ceremonyReward})
-            </button>
-          </div>
-        </form>
-      </dialog>
+      <CeremonyDialog dialogRef={ceremonyDialogRef} />
+      <TeaJournalDialog dialogRef={journalDialogRef} />
+      <SettingsDialog dialogRef={settingsDialogRef} />
     </div>
   );
 }
