@@ -4,6 +4,7 @@ import {
   HERB_INFUSION_COLORS,
   ROOM_POSITIONS,
   getCloudWeatherTier,
+  getMilestoneBonuses,
   resolveTeaBlend,
   type ActiveBlendSnapshot,
   type HerbKind,
@@ -178,8 +179,7 @@ export class TeaRoomFlowEngine {
   private boilAccumCopper = 0;
   private simTime = 0;
   private telemetryTimer = 0;
-  private lastCeremoniesHeld = 0;
-  private lastLifetimeTea = 0;
+  private lastSessionEpoch = 0;
 
   private recentSteeps: SteepStamp[] = [];
   private lastSingleHerb: HerbKind | null = null;
@@ -361,11 +361,23 @@ export class TeaRoomFlowEngine {
     const lanternMult = state.upgrades.paper_lanterns > 0 ? 1.25 : 1;
     const catMult = state.upgrades.tea_cat > 0 ? 1.2 : 1;
     const aromaMult = getAromaMultiplier(state.aromaEssence);
+    const milestoneMult = getMilestoneBonuses({
+      stats: state.stats,
+      discoveredHerbs: state.discoveredHerbs,
+      ceremoniesHeld: state.ceremoniesHeld,
+    }).teaValueMult;
     const goldMult = goldenBonus ? 1.75 : 1;
     return Math.max(
       1,
       Math.round(
-        def.baseTeaValue * soilMult * cupMult * lanternMult * catMult * aromaMult * goldMult,
+        def.baseTeaValue *
+          soilMult *
+          cupMult *
+          lanternMult *
+          catMult *
+          aromaMult *
+          milestoneMult *
+          goldMult,
       ),
     );
   }
@@ -414,6 +426,7 @@ export class TeaRoomFlowEngine {
       this.kettleMainPulse = 1;
     }
     this.spawnSteam(isCopper, 4);
+    useGameStore.getState().recordStat('kettleStokes');
     playKettleStoke();
   }
 
@@ -423,6 +436,7 @@ export class TeaRoomFlowEngine {
     cloud.boopPulse = 1;
     cloud.moisture = Math.min(cloud.maxMoisture, cloud.moisture + 1.2);
     this.releaseRaindrop(cloud, 3);
+    useGameStore.getState().recordStat('cloudsBooped');
   }
 
   rustleHerb(slotIndex: number): void {
@@ -447,6 +461,7 @@ export class TeaRoomFlowEngine {
       this.currentSteamTint,
       3,
     );
+    state.recordStat('teapotStirs');
     this.spawnMote(
       ROOM_POSITIONS.teapot[0],
       ROOM_POSITIONS.teapot[1] + 0.55,
@@ -459,7 +474,9 @@ export class TeaRoomFlowEngine {
 
   petTeaCat(): void {
     this.catPurrPulse = 1;
-    useGameStore.getState().triggerPurrBoost();
+    const state = useGameStore.getState();
+    state.triggerPurrBoost();
+    state.recordStat('catPets');
     this.spawnMote(
       ROOM_POSITIONS.teaCat[0],
       ROOM_POSITIONS.teaCat[1] + 0.52,
@@ -510,6 +527,7 @@ export class TeaRoomFlowEngine {
     const def = HERB_DEFS[slotIndex];
     herb.growth = 0.22;
     herb.swayPulse = 1;
+    useGameStore.getState().recordHerbHarvest(def.kind);
 
     if (this.leaves.length >= 36) {
       // Still credit directly if visually capped
@@ -566,19 +584,21 @@ export class TeaRoomFlowEngine {
 
   step(rawDt: number): void {
     const state = useGameStore.getState();
-    if (
-      state.ceremoniesHeld !== this.lastCeremoniesHeld ||
-      (state.lifetimeTea === 0 && this.lastLifetimeTea > 0)
-    ) {
+    if (state.sessionEpoch !== this.lastSessionEpoch) {
+      this.lastSessionEpoch = state.sessionEpoch;
       this.resetTransientState();
     }
-    this.lastCeremoniesHeld = state.ceremoniesHeld;
-    this.lastLifetimeTea = state.lifetimeTea;
 
     const dt = Math.min(rawDt, 0.1);
     const speedMult = this.getSpeedMultiplier();
     const simDt = dt * speedMult;
     this.simTime += dt;
+
+    const milestoneBonuses = getMilestoneBonuses({
+      stats: state.stats,
+      discoveredHerbs: state.discoveredHerbs,
+      ceremoniesHeld: state.ceremoniesHeld,
+    });
 
     // Weather tier & subtle oscillating indoor wind current
     this.weatherTier = getCloudWeatherTier(state.upgrades.cloud_nursery, state.upgrades.golden_dew);
@@ -609,7 +629,8 @@ export class TeaRoomFlowEngine {
     this.catPurrPulse = Math.max(0, this.catPurrPulse - dt * 1.5);
 
     // 1. Kettles boil & emit steam wisps
-    const boilRate = 0.95 * (1 + state.upgrades.hearth_embers * 0.28);
+    const boilRate =
+      0.95 * (1 + state.upgrades.hearth_embers * 0.28) * milestoneBonuses.steamRateMult;
     this.boilAccumMain += simDt * boilRate;
     while (this.boilAccumMain >= 1) {
       this.boilAccumMain -= 1;
@@ -699,7 +720,26 @@ export class TeaRoomFlowEngine {
         herb.growth = Math.min(1, herb.growth + dropPower / def.waterNeeded);
         herb.swayPulse = 1;
         herb.waterGlow = 1;
+        state.recordRaindrop(d.golden);
         playRainPlink(d.targetSlot, d.golden);
+
+        if (
+          d.golden &&
+          state.keepsakes.includes('golden_whiskers') &&
+          state.upgrades.tea_cat > 0 &&
+          state.purrBoostUntil <= Date.now()
+        ) {
+          this.catPurrPulse = 1;
+          state.triggerPurrBoost();
+          this.spawnMote(
+            ROOM_POSITIONS.teaCat[0],
+            ROOM_POSITIONS.teaCat[1] + 0.52,
+            ROOM_POSITIONS.teaCat[2],
+            0,
+            '#ffe169',
+          );
+          playCatPurr();
+        }
 
         if (herb.growth >= 1) {
           this.harvestHerb(d.targetSlot, d.golden);
@@ -831,6 +871,26 @@ export class TeaRoomFlowEngine {
       });
       state.setActiveBlend(this.buildBlendSnapshot());
     }
+  }
+
+  getAudioFlowMetrics(): { steamRate: number; rainRate: number } {
+    const state = useGameStore.getState();
+    const speedMult = this.getSpeedMultiplier();
+    const boilRate = 0.95 * (1 + state.upgrades.hearth_embers * 0.28);
+    const kettleMult = state.upgrades.copper_kettle > 0 ? 2.1 : 1;
+    const stokeBoost = (this.kettleMainPulse + this.kettleCopperPulse) * 1.6;
+    const steamRate = boilRate * kettleMult * speedMult + stokeBoost;
+
+    const telemetryDropsPerSec = state.telemetry.rainPerMin / 60;
+    const activeDropFactor = this.raindrops.length * 0.45;
+    let boopBoost = 0;
+    const activeClouds = this.getActiveCloudCount();
+    for (let i = 0; i < activeClouds; i++) {
+      boopBoost += this.clouds[i].boopPulse * 1.4;
+    }
+    const rainRate = Math.max(telemetryDropsPerSec, activeDropFactor) + boopBoost;
+
+    return { steamRate, rainRate };
   }
 }
 
