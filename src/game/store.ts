@@ -12,6 +12,16 @@ export interface TelemetrySnapshot {
   activeLeaves: number;
 }
 
+export interface AromaProgress {
+  currentTotal: number;
+  nextTotal: number;
+  claimable: number;
+  prevThresholdTea: number;
+  nextThresholdTea: number;
+  teaRemaining: number;
+  progress: number;
+}
+
 interface GameState {
   tea: number;
   lifetimeTea: number;
@@ -26,6 +36,7 @@ interface GameState {
   ambienceVolume: number;
   sfxVolume: number;
   motionPaused: boolean;
+  drawerOpen: boolean;
   purrBoostUntil: number;
   lastSavedAt: number;
   offlineBanner: { seconds: number; earned: number } | null;
@@ -42,6 +53,8 @@ interface GameState {
   setAmbienceVolume: (volume: number) => void;
   setSfxVolume: (volume: number) => void;
   toggleMotionPaused: () => void;
+  setDrawerOpen: (open: boolean) => void;
+  toggleDrawer: () => void;
   triggerPurrBoost: () => void;
   setTelemetry: (t: TelemetrySnapshot) => void;
   dismissOfflineBanner: () => void;
@@ -67,8 +80,29 @@ const DEFAULT_UPGRADES: Record<UpgradeId, number> = {
 };
 
 export function getCeremonyReward(lifetimeTea: number, currentEssence: number): number {
-  const totalPossible = Math.floor(Math.sqrt(lifetimeTea / 1800));
+  const totalPossible = Math.floor(Math.sqrt(Math.max(0, lifetimeTea) / 1800));
   return Math.max(0, totalPossible - currentEssence);
+}
+
+export function getNextAromaProgress(lifetimeTea: number, currentEssence: number): AromaProgress {
+  const safeLifetime = Math.max(0, lifetimeTea);
+  const totalPossible = Math.floor(Math.sqrt(safeLifetime / 1800));
+  const nextTotal = Math.max(currentEssence, totalPossible) + 1;
+  const prevLevel = nextTotal - 1;
+  const prevThresholdTea = 1800 * prevLevel * prevLevel;
+  const nextThresholdTea = 1800 * nextTotal * nextTotal;
+  const span = Math.max(1, nextThresholdTea - prevThresholdTea);
+  const rawProgress = (safeLifetime - prevThresholdTea) / span;
+
+  return {
+    currentTotal: totalPossible,
+    nextTotal,
+    claimable: Math.max(0, totalPossible - currentEssence),
+    prevThresholdTea,
+    nextThresholdTea,
+    teaRemaining: Math.max(0, Math.ceil(nextThresholdTea - safeLifetime)),
+    progress: Math.min(1, Math.max(0, rawProgress)),
+  };
 }
 
 export function getAromaMultiplier(aromaEssence: number): number {
@@ -115,6 +149,7 @@ export const useGameStore = create<GameState>()(
       ambienceVolume: 0.6,
       sfxVolume: 0.75,
       motionPaused: false,
+      drawerOpen: typeof window !== 'undefined' ? window.innerWidth >= 1080 : true,
       purrBoostUntil: 0,
       lastSavedAt: Date.now(),
       offlineBanner: null,
@@ -213,6 +248,10 @@ export const useGameStore = create<GameState>()(
         }),
 
       toggleMotionPaused: () => set((state) => ({ motionPaused: !state.motionPaused })),
+
+      setDrawerOpen: (drawerOpen) => set({ drawerOpen }),
+
+      toggleDrawer: () => set((state) => ({ drawerOpen: !state.drawerOpen })),
 
       triggerPurrBoost: () => set({ purrBoostUntil: Date.now() + 12_000 }),
 
