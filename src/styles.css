@@ -651,6 +651,44 @@ dialog.ceremony-dialog::backdrop {
   }
 }
 
+.world-popup {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  color: var(--popup-accent, #ffe17d);
+  background: rgba(34, 26, 20, 0.78);
+  border: 1px solid rgba(255, 245, 224, 0.24);
+  box-shadow: 0 4px 14px rgba(18, 12, 8, 0.28);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  user-select: none;
+  animation: world-popup-float 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes world-popup-float {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.85);
+  }
+  18% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1.04);
+  }
+  75% {
+    opacity: 1;
+    transform: translateY(-24px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-34px) scale(0.95);
+  }
+}
+
 @media (max-width: 720px) {
   .brand-card {
     min-width: 220px;

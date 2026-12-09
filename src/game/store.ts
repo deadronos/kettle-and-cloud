@@ -1,6 +1,13 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { HERB_DEFS, UPGRADE_DEFS, getUpgradeCost, type RoomMood, type UpgradeId } from './types';
+import {
+  HERB_DEFS,
+  UPGRADE_DEFS,
+  getUpgradeCost,
+  type LightingPhase,
+  type RoomMood,
+  type UpgradeId,
+} from './types';
 
 export interface TelemetrySnapshot {
   steamPerMin: number;
@@ -20,6 +27,7 @@ interface GameState {
   aromaEssence: number;
   upgrades: Record<UpgradeId, number>;
   mood: RoomMood;
+  lightingPhase: LightingPhase;
   soundEnabled: boolean;
   motionPaused: boolean;
   purrBoostUntil: number;
@@ -30,6 +38,7 @@ interface GameState {
   addTea: (amount: number, brewedCup?: boolean) => void;
   buyUpgrade: (id: UpgradeId) => boolean;
   setMood: (mood: RoomMood) => void;
+  setLightingPhase: (phase: LightingPhase) => void;
   toggleSound: () => void;
   toggleMotionPaused: () => void;
   triggerPurrBoost: () => void;
@@ -97,6 +106,7 @@ export const useGameStore = create<GameState>()(
       aromaEssence: 0,
       upgrades: { ...DEFAULT_UPGRADES },
       mood: 'golden',
+      lightingPhase: 'golden',
       soundEnabled: false,
       motionPaused: false,
       purrBoostUntil: 0,
@@ -140,7 +150,13 @@ export const useGameStore = create<GameState>()(
         return true;
       },
 
-      setMood: (mood) => set({ mood }),
+      setMood: (mood) =>
+        set((state) => ({
+          mood,
+          lightingPhase: mood === 'auto' ? state.lightingPhase : mood,
+        })),
+
+      setLightingPhase: (lightingPhase) => set({ lightingPhase }),
 
       toggleSound: () => set((state) => ({ soundEnabled: !state.soundEnabled })),
 
@@ -176,6 +192,7 @@ export const useGameStore = create<GameState>()(
           aromaEssence: 0,
           upgrades: { ...DEFAULT_UPGRADES },
           mood: 'golden',
+          lightingPhase: 'golden',
           purrBoostUntil: 0,
           lastSavedAt: Date.now(),
           offlineBanner: null,

@@ -1,4 +1,6 @@
-export type RoomMood = 'morning' | 'golden' | 'twilight';
+export type LightingPhase = 'morning' | 'golden' | 'twilight';
+
+export type RoomMood = LightingPhase | 'auto';
 
 export type HerbKind = 'chamomile' | 'mint' | 'jasmine' | 'matcha';
 
@@ -224,7 +226,12 @@ export const ROOM_POSITIONS = {
     [-1.85, 2.78, -1.65],
     [2.15, 2.78, -1.65],
   ] as readonly [number, number, number][],
-  teaCat: [0.18, 0.04, 1.28] as [number, number, number],
+  teaCat: [0.28, 0.04, 1.12] as [number, number, number],
+  teaCatTwilight: [-0.56, 0.085, 1.62] as [number, number, number],
+  windChime: [0.42, 2.81, -2.35] as [number, number, number],
+  bambooWhisk: [1.72, 0.465, 0.16] as [number, number, number],
+  ceramicBowls: [0.96, 0.465, 0.96] as [number, number, number],
+  catCushion: [-0.56, 0.04, 1.62] as [number, number, number],
 } as const;
 
 export function getUpgradeCost(def: UpgradeDef, level: number): number {
