@@ -16,7 +16,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { resumeAudioOnGesture } from '../game/audio';
-import { getAromaMultiplier, getCeremonyReward, useGameStore } from '../game/store';
+import { getAromaMultiplier, getNextAromaProgress, useGameStore } from '../game/store';
 import {
   UPGRADE_DEFS,
   formatTea,
@@ -40,20 +40,29 @@ export function TeaRoomHud() {
   const purrBoostUntil = useGameStore((s) => s.purrBoostUntil);
   const offlineBanner = useGameStore((s) => s.offlineBanner);
   const telemetry = useGameStore((s) => s.telemetry);
+  const drawerOpen = useGameStore((s) => s.drawerOpen);
 
   const buyUpgrade = useGameStore((s) => s.buyUpgrade);
   const setMood = useGameStore((s) => s.setMood);
   const toggleSound = useGameStore((s) => s.toggleSound);
   const toggleMotionPaused = useGameStore((s) => s.toggleMotionPaused);
+  const setDrawerOpen = useGameStore((s) => s.setDrawerOpen);
+  const toggleDrawer = useGameStore((s) => s.toggleDrawer);
   const dismissOfflineBanner = useGameStore((s) => s.dismissOfflineBanner);
   const performCeremony = useGameStore((s) => s.performCeremony);
   const resetSave = useGameStore((s) => s.resetSave);
 
-  const [drawerOpen, setDrawerOpen] = useState(true);
   const [tab, setTab] = useState<TabFilter>('all');
   const [now, setNow] = useState(() => Date.now());
   const dialogRef = useRef<HTMLDialogElement>(null);
   const dialogTitleId = useId();
+
+  useEffect(() => {
+    const mql = window.matchMedia('(min-width: 1080px)');
+    const handleChange = (e: MediaQueryListEvent) => setDrawerOpen(e.matches);
+    mql.addEventListener('change', handleChange);
+    return () => mql.removeEventListener('change', handleChange);
+  }, [setDrawerOpen]);
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 500);
@@ -107,9 +116,17 @@ export function TeaRoomHud() {
     };
   }, [performCeremony, resetSave]);
 
-  const ceremonyReward = getCeremonyReward(lifetimeTea, aromaEssence);
+  const aromaProgress = getNextAromaProgress(lifetimeTea, aromaEssence);
+  const ceremonyReward = aromaProgress.claimable;
+  const aromaPct = Math.round(aromaProgress.progress * 100);
   const aromaMult = getAromaMultiplier(aromaEssence);
   const purrRemaining = Math.max(0, Math.ceil((purrBoostUntil - now) / 1000));
+
+  const affordableCount = UPGRADE_DEFS.reduce((count, def) => {
+    const level = upgrades[def.id] ?? 0;
+    if (level >= def.maxLevel) return count;
+    return tea >= getUpgradeCost(def, level) ? count + 1 : count;
+  }, 0);
 
   const visibleUpgrades = UPGRADE_DEFS.filter((u) => tab === 'all' || u.category === tab);
 
@@ -168,6 +185,29 @@ export function TeaRoomHud() {
             <Leaf size={13} /> {telemetry.leavesPerMin}/m
           </span>
         </div>
+
+        <div className="aroma-progress">
+          <div className="aroma-progress-head">
+            <span className="aroma-progress-label">
+              {ceremonyReward > 0
+                ? `Aroma Ready (+${ceremonyReward}) · Next +${ceremonyReward + 1}`
+                : 'Next Aroma'}
+            </span>
+            <span className="aroma-progress-value">
+              {formatTea(lifetimeTea)} / {formatTea(aromaProgress.nextThresholdTea)}
+            </span>
+          </div>
+          <div
+            className="aroma-progress-track"
+            role="progressbar"
+            aria-label="Progress toward next Moonlight Ceremony Aroma point"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={aromaPct}
+          >
+            <div className="aroma-progress-fill" style={{ width: `${aromaPct}%` }} />
+          </div>
+        </div>
       </header>
 
       {/* Top-Right: Mood, Audio, Motion Pause, Ceremony Modal */}
@@ -218,10 +258,19 @@ export function TeaRoomHud() {
             type="button"
             className={`ceremony-btn ${ceremonyReward > 0 ? 'is-ready' : ''}`}
             onClick={openCeremonyDialog}
+            title={
+              ceremonyReward > 0
+                ? `Moonlight Ceremony ready (+${ceremonyReward} Aroma)`
+                : `${formatTea(aromaProgress.teaRemaining)} Tea to next Aroma`
+            }
           >
             <Sparkles size={15} />
             <span>Ceremony</span>
-            {ceremonyReward > 0 && <span className="ready-dot" aria-hidden="true" />}
+            {ceremonyReward > 0 && (
+              <span className="ceremony-ready-badge" aria-hidden="true">
+                +{ceremonyReward}
+              </span>
+            )}
           </button>
         </div>
       </div>
@@ -257,12 +306,29 @@ export function TeaRoomHud() {
       <aside className={`upgrade-drawer ${drawerOpen ? 'is-open' : 'is-closed'}`}>
         <button
           type="button"
-          className="drawer-toggle"
-          onClick={() => setDrawerOpen((v) => !v)}
-          aria-label={drawerOpen ? 'Hide tea room upgrades' : 'Show tea room upgrades'}
-          title={drawerOpen ? 'Collapse shelf' : 'Open shelf'}
+          className={`drawer-toggle ${!drawerOpen && affordableCount > 0 ? 'has-affordable' : ''}`}
+          onClick={toggleDrawer}
+          aria-label={
+            drawerOpen
+              ? 'Hide tea room upgrades'
+              : affordableCount > 0
+                ? `Show tea room upgrades (${affordableCount} affordable)`
+                : 'Show tea room upgrades'
+          }
+          title={
+            drawerOpen
+              ? 'Collapse shelf'
+              : affordableCount > 0
+                ? `Open shelf (${affordableCount} upgrade${affordableCount === 1 ? '' : 's'} affordable)`
+                : 'Open shelf'
+          }
         >
           {drawerOpen ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
+          {!drawerOpen && affordableCount > 0 && (
+            <span className="drawer-badge" aria-hidden="true">
+              {affordableCount}
+            </span>
+          )}
         </button>
 
         <div className="hud-card drawer-panel">
@@ -365,10 +431,32 @@ export function TeaRoomHud() {
           </div>
         </div>
 
+        <div className="dialog-aroma-progress">
+          <div className="aroma-progress-head">
+            <span className="aroma-progress-label">
+              Progress to Aroma #{aromaProgress.nextTotal}
+            </span>
+            <span className="aroma-progress-value">
+              {formatTea(lifetimeTea)} / {formatTea(aromaProgress.nextThresholdTea)} Tea ({aromaPct}
+              %)
+            </span>
+          </div>
+          <div
+            className="aroma-progress-track"
+            role="progressbar"
+            aria-label="Progress toward next Moonlight Ceremony Aroma point"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={aromaPct}
+          >
+            <div className="aroma-progress-fill" style={{ width: `${aromaPct}%` }} />
+          </div>
+        </div>
+
         <p className="dialog-note">
           {ceremonyReward > 0
             ? `Hosting now grants +${ceremonyReward} Aroma Essence (new multiplier: ${getAromaMultiplier(aromaEssence + ceremonyReward).toFixed(1)}x).`
-            : 'Brew at least 1,800 lifetime Tea to distill your first Aroma Essence.'}
+            : `Brew ${formatTea(aromaProgress.teaRemaining)} more lifetime Tea to distill your next Aroma Essence.`}
         </p>
 
         <form method="dialog" className="dialog-actions">
