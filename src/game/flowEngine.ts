@@ -1,5 +1,15 @@
 import { getAromaMultiplier, useGameStore } from './store';
-import { HERB_DEFS, ROOM_POSITIONS, type HerbKind } from './types';
+import {
+  HERB_DEFS,
+  HERB_INFUSION_COLORS,
+  ROOM_POSITIONS,
+  getCloudWeatherTier,
+  getMilestoneBonuses,
+  resolveTeaBlend,
+  type ActiveBlendSnapshot,
+  type HerbKind,
+  type TeaBlendDef,
+} from './types';
 import { playCatPurr, playKettleStoke, playRainPlink, playTeaChime } from './audio';
 
 export interface SteamWisp {
@@ -38,6 +48,7 @@ export interface RaindropEntity {
   x: number;
   y: number;
   z: number;
+  vx: number;
   vy: number;
   targetSlot: number;
   golden: boolean;
@@ -93,6 +104,41 @@ export interface FloatingPopup {
   createdAt: number;
 }
 
+export interface AromaPuff {
+  id: number;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  life: number;
+  maxLife: number;
+  scale: number;
+  color: string;
+}
+
+export interface TeacupState {
+  fillLevel: number;
+  drainTimer: number;
+}
+
+export interface PourCycleState {
+  active: boolean;
+  cupIndex: number;
+  progress: number;
+  duration: number;
+  pendingTea: number;
+  golden: boolean;
+  payoutAwarded: boolean;
+  liquidColor: string;
+}
+
+interface SteepStamp {
+  kind: HerbKind;
+  time: number;
+}
+
 interface EventStamp {
   time: number;
   amount: number;
@@ -106,6 +152,7 @@ export class TeaRoomFlowEngine {
   leaves: FloatingLeaf[] = [];
   motes: SerenityMote[] = [];
   popups: FloatingPopup[] = [];
+  aromaPuffs: AromaPuff[] = [];
 
   kettleMainPulse = 0;
   kettleCopperPulse = 0;
@@ -115,6 +162,30 @@ export class TeaRoomFlowEngine {
   catPurrPulse = 0;
   windChimePulse = 0;
 
+  currentLiquidColor = '#e59a2d';
+  currentSteamTint = '#fbf7ef';
+  activeBlend: TeaBlendDef | null = null;
+  activeBlendRemaining = 0;
+  windBiasX = 0;
+  weatherTier = 1;
+
+  cups: TeacupState[] = [
+    { fillLevel: 0.12, drainTimer: 0 },
+    { fillLevel: 0.12, drainTimer: 0 },
+    { fillLevel: 0.12, drainTimer: 0 },
+  ];
+
+  pourState: PourCycleState = {
+    active: false,
+    cupIndex: 0,
+    progress: 0,
+    duration: 1.35,
+    pendingTea: 0,
+    golden: false,
+    payoutAwarded: false,
+    liquidColor: '#e59a2d',
+  };
+
   private nextId = 1;
   private boilAccumMain = 0;
   private boilAccumCopper = 0;
@@ -122,6 +193,10 @@ export class TeaRoomFlowEngine {
   private telemetryTimer = 0;
   private popupListeners = new Set<() => void>();
   private popupSnapshot: readonly FloatingPopup[] = [];
+  private lastSessionEpoch = 0;
+
+  private recentSteeps: SteepStamp[] = [];
+  private lastSingleHerb: HerbKind | null = null;
 
   private steamEvents: EventStamp[] = [];
   private rainEvents: EventStamp[] = [];
@@ -181,6 +256,117 @@ export class TeaRoomFlowEngine {
     return mult;
   }
 
+  private buildBlendSnapshot(): ActiveBlendSnapshot | null {
+    if (!this.activeBlend || this.activeBlendRemaining <= 0) return null;
+    return {
+      id: this.activeBlend.id,
+      name: this.activeBlend.name,
+      liquidColor: this.activeBlend.liquidColor,
+      steamTint: this.activeBlend.steamTint,
+      buffLabel: this.activeBlend.buffLabel,
+      remainingSec: Math.ceil(this.activeBlendRemaining),
+      durationSec: this.activeBlend.durationSec,
+    };
+  }
+
+  private recordHerbSteep(kind: HerbKind): void {
+    const windowSec = 24;
+    this.recentSteeps.push({ kind, time: this.simTime });
+    this.recentSteeps = this.recentSteeps
+      .filter((s) => this.simTime - s.time <= windowSec)
+      .slice(-12);
+    this.lastSingleHerb = kind;
+
+    const resolved = resolveTeaBlend(this.recentSteeps.map((s) => s.kind));
+    if (resolved) {
+      this.activeBlend = resolved;
+      this.activeBlendRemaining = resolved.durationSec;
+      this.currentLiquidColor = resolved.liquidColor;
+      this.currentSteamTint = resolved.steamTint;
+      useGameStore.getState().setActiveBlend(this.buildBlendSnapshot());
+    } else if (!this.activeBlend) {
+      const herbTint = HERB_INFUSION_COLORS[kind];
+      this.currentLiquidColor = herbTint.liquid;
+      this.currentSteamTint = herbTint.steam;
+    }
+  }
+
+  private startOrAccumulatePour(
+    teaValue: number,
+    golden: boolean,
+    liquidColor: string,
+    cupCount: number,
+  ): void {
+    if (!this.pourState.active) {
+      this.activePourCupIdx = (this.activePourCupIdx + 1) % cupCount;
+      this.pourState = {
+        active: true,
+        cupIndex: this.activePourCupIdx,
+        progress: 0,
+        duration: 1.35,
+        pendingTea: teaValue,
+        golden,
+        payoutAwarded: false,
+        liquidColor,
+      };
+    } else if (!this.pourState.payoutAwarded) {
+      this.pourState.pendingTea += teaValue;
+      this.pourState.golden = this.pourState.golden || golden;
+      this.pourState.liquidColor = liquidColor;
+    } else {
+      this.activePourCupIdx = (this.activePourCupIdx + 1) % cupCount;
+      this.pourState = {
+        active: true,
+        cupIndex: this.activePourCupIdx,
+        progress: 0,
+        duration: 1.35,
+        pendingTea: teaValue,
+        golden,
+        payoutAwarded: false,
+        liquidColor,
+      };
+    }
+  }
+
+  private spawnAromaPuff(x: number, y: number, z: number, color: string, count = 4): void {
+    for (let i = 0; i < count; i++) {
+      if (this.aromaPuffs.length >= 24) break;
+      const angle = (i / Math.max(1, count)) * Math.PI * 2 + Math.random() * 0.6;
+      this.aromaPuffs.push({
+        id: this.nextId++,
+        x: x + (Math.random() - 0.5) * 0.08,
+        y,
+        z: z + (Math.random() - 0.5) * 0.08,
+        vx: Math.cos(angle) * 0.08,
+        vy: 0.34 + Math.random() * 0.16,
+        vz: Math.sin(angle) * 0.08,
+        life: 0,
+        maxLife: 1.15 + Math.random() * 0.35,
+        scale: 0.045 + Math.random() * 0.025,
+        color,
+      });
+    }
+  }
+
+  private resetTransientState(): void {
+    this.recentSteeps = [];
+    this.lastSingleHerb = null;
+    this.activeBlend = null;
+    this.activeBlendRemaining = 0;
+    this.currentLiquidColor = '#e59a2d';
+    this.currentSteamTint = '#fbf7ef';
+    this.pourState.active = false;
+    this.pourState.pendingTea = 0;
+    this.pourState.payoutAwarded = false;
+    this.teapotPourTimer = 0;
+    this.aromaPuffs = [];
+    for (const cup of this.cups) {
+      cup.fillLevel = 0.12;
+      cup.drainTimer = 0;
+    }
+    useGameStore.getState().setActiveBlend(null);
+  }
+
   private computeHerbTeaValue(slotIndex: number, goldenBonus: boolean): number {
     const state = useGameStore.getState();
     const def = HERB_DEFS[slotIndex];
@@ -189,11 +375,23 @@ export class TeaRoomFlowEngine {
     const lanternMult = state.upgrades.paper_lanterns > 0 ? 1.25 : 1;
     const catMult = state.upgrades.tea_cat > 0 ? 1.2 : 1;
     const aromaMult = getAromaMultiplier(state.aromaEssence);
+    const milestoneMult = getMilestoneBonuses({
+      stats: state.stats,
+      discoveredHerbs: state.discoveredHerbs,
+      ceremoniesHeld: state.ceremoniesHeld,
+    }).teaValueMult;
     const goldMult = goldenBonus ? 1.75 : 1;
     return Math.max(
       1,
       Math.round(
-        def.baseTeaValue * soilMult * cupMult * lanternMult * catMult * aromaMult * goldMult,
+        def.baseTeaValue *
+          soilMult *
+          cupMult *
+          lanternMult *
+          catMult *
+          aromaMult *
+          milestoneMult *
+          goldMult,
       ),
     );
   }
@@ -286,6 +484,7 @@ export class TeaRoomFlowEngine {
     this.spawnSteam(isCopper, 4);
     const spout = isCopper ? ROOM_POSITIONS.kettleCopperSpout : ROOM_POSITIONS.kettleMainSpout;
     this.spawnPopup(spout[0], spout[1] + 0.14, spout[2], '+4 Steam', '#ffd99e');
+    useGameStore.getState().recordStat('kettleStokes');
     playKettleStoke();
   }
 
@@ -296,6 +495,7 @@ export class TeaRoomFlowEngine {
     cloud.moisture = Math.min(cloud.maxMoisture, cloud.moisture + 1.2);
     this.releaseRaindrop(cloud, 3);
     this.spawnPopup(cloud.x, cloud.y + 0.34, cloud.z, '+3 Dew', '#8fd6ff');
+    useGameStore.getState().recordStat('cloudsBooped');
   }
 
   rustleHerb(slotIndex: number): void {
@@ -326,10 +526,17 @@ export class TeaRoomFlowEngine {
 
   stirTeapot(): void {
     this.teapotSteepPulse = 1;
-    this.teapotPourTimer = 0.9;
     const state = useGameStore.getState();
     const bonus = Math.max(2, Math.round(3 * getAromaMultiplier(state.aromaEssence)));
     state.addTea(bonus, false);
+    this.spawnAromaPuff(
+      ROOM_POSITIONS.teapot[0],
+      ROOM_POSITIONS.teapot[1] + 0.45,
+      ROOM_POSITIONS.teapot[2],
+      this.currentSteamTint,
+      3,
+    );
+    state.recordStat('teapotStirs');
     this.spawnMote(
       ROOM_POSITIONS.teapot[0],
       ROOM_POSITIONS.teapot[1] + 0.55,
@@ -349,7 +556,9 @@ export class TeaRoomFlowEngine {
 
   petTeaCat(pos: [number, number, number] = ROOM_POSITIONS.teaCat): void {
     this.catPurrPulse = 1;
-    useGameStore.getState().triggerPurrBoost();
+    const state = useGameStore.getState();
+    state.triggerPurrBoost();
+    state.recordStat('catPets');
     this.spawnMote(pos[0], pos[1] + 0.52, pos[2], 0, '#f59e9e');
     this.spawnPopup(pos[0], pos[1] + 0.58, pos[2], '+Purr 1.5x', '#ffb2b2');
     playCatPurr();
@@ -370,16 +579,18 @@ export class TeaRoomFlowEngine {
   private releaseRaindrop(cloud: CloudEntity, count = 1): void {
     const unlocked = this.getUnlockedSlots();
     const { upgrades } = useGameStore.getState();
-    const goldenChance = upgrades.golden_dew * 0.15;
+    const blendGoldBonus = this.activeBlend?.goldenChanceBonus ?? 0;
+    const goldenChance = Math.min(0.95, upgrades.golden_dew * 0.15 + blendGoldBonus);
 
     for (let i = 0; i < count; i++) {
       if (this.raindrops.length >= 64) break;
-      // Pick closest unlocked planter horizontally, with slight randomness
+      // Pick closest unlocked planter horizontally, shifted by indoor wind current
+      const windTargetX = cloud.x + this.windBiasX * 1.35;
       let bestSlot = unlocked[0];
       let bestDist = Infinity;
       for (const s of unlocked) {
         const px = HERB_DEFS[s].position[0];
-        const d = Math.abs(cloud.x - px) + Math.random() * 0.65;
+        const d = Math.abs(windTargetX - px) + Math.random() * 0.55;
         if (d < bestDist) {
           bestDist = d;
           bestSlot = s;
@@ -391,6 +602,7 @@ export class TeaRoomFlowEngine {
         x: cloud.x + (targetPos[0] - cloud.x) * 0.35 + (Math.random() - 0.5) * 0.25,
         y: cloud.y - 0.26,
         z: cloud.z + (targetPos[2] - cloud.z) * 0.35 + (Math.random() - 0.5) * 0.18,
+        vx: this.windBiasX * 0.55,
         vy: -1.1 - Math.random() * 0.4,
         targetSlot: bestSlot,
         golden: Math.random() < goldenChance,
@@ -404,10 +616,13 @@ export class TeaRoomFlowEngine {
     const def = HERB_DEFS[slotIndex];
     herb.growth = 0.22;
     herb.swayPulse = 1;
+    useGameStore.getState().recordHerbHarvest(def.kind);
 
     if (this.leaves.length >= 36) {
       // Still credit directly if visually capped
-      const val = this.computeHerbTeaValue(slotIndex, golden);
+      this.recordHerbSteep(def.kind);
+      const steepMult = this.activeBlend?.steepMultiplier ?? 1;
+      const val = Math.max(1, Math.round(this.computeHerbTeaValue(slotIndex, golden) * steepMult));
       useGameStore.getState().addTea(val, true);
       return;
     }
@@ -458,22 +673,55 @@ export class TeaRoomFlowEngine {
 
   step(rawDt: number): void {
     const state = useGameStore.getState();
+    if (state.sessionEpoch !== this.lastSessionEpoch) {
+      this.lastSessionEpoch = state.sessionEpoch;
+      this.resetTransientState();
+    }
+
     const dt = Math.min(rawDt, 0.1);
     const speedMult = this.getSpeedMultiplier();
     const simDt = dt * speedMult;
     this.simTime += dt;
 
+    const milestoneBonuses = getMilestoneBonuses({
+      stats: state.stats,
+      discoveredHerbs: state.discoveredHerbs,
+      ceremoniesHeld: state.ceremoniesHeld,
+    });
+
+    // Weather tier & subtle oscillating indoor wind current
+    this.weatherTier = getCloudWeatherTier(state.upgrades.cloud_nursery, state.upgrades.golden_dew);
+    const windAmp = 0.16 + (this.weatherTier - 1) * 0.12;
+    this.windBiasX = Math.sin(this.simTime * 0.24) * windAmp;
+
+    // Active blend buff timer
+    if (this.activeBlend) {
+      this.activeBlendRemaining = Math.max(0, this.activeBlendRemaining - dt);
+      if (this.activeBlendRemaining <= 0) {
+        this.activeBlend = null;
+        if (this.lastSingleHerb) {
+          const herbTint = HERB_INFUSION_COLORS[this.lastSingleHerb];
+          this.currentLiquidColor = herbTint.liquid;
+          this.currentSteamTint = herbTint.steam;
+        } else {
+          this.currentLiquidColor = '#e59a2d';
+          this.currentSteamTint = '#fbf7ef';
+        }
+        state.setActiveBlend(null);
+      }
+    }
+
     // Decay visual pulses
     this.kettleMainPulse = Math.max(0, this.kettleMainPulse - dt * 2.2);
     this.kettleCopperPulse = Math.max(0, this.kettleCopperPulse - dt * 2.2);
     this.teapotSteepPulse = Math.max(0, this.teapotSteepPulse - dt * 1.8);
-    this.teapotPourTimer = Math.max(0, this.teapotPourTimer - dt);
     this.catPurrPulse = Math.max(0, this.catPurrPulse - dt * 1.5);
     this.windChimePulse = Math.max(0, this.windChimePulse - dt * 1.2);
     this.pruneExpiredPopups();
 
     // 1. Kettles boil & emit steam wisps
-    const boilRate = 0.95 * (1 + state.upgrades.hearth_embers * 0.28);
+    const boilRate =
+      0.95 * (1 + state.upgrades.hearth_embers * 0.28) * milestoneBonuses.steamRateMult;
     this.boilAccumMain += simDt * boilRate;
     while (this.boilAccumMain >= 1) {
       this.boilAccumMain -= 1;
@@ -496,13 +744,16 @@ export class TeaRoomFlowEngine {
     const spanCenterX = (minHerbX + maxHerbX) * 0.5;
     const spanHalfX = Math.max(0.55, (maxHerbX - minHerbX) * 0.55);
 
+    const cloudDriftMult = this.activeBlend?.cloudDriftMultiplier ?? 1;
+
     for (let i = 0; i < activeClouds; i++) {
       const c = this.clouds[i];
-      c.orbitPhase += simDt * c.orbitSpeed;
+      c.orbitPhase += simDt * c.orbitSpeed * cloudDriftMult;
       c.boopPulse = Math.max(0, c.boopPulse - dt * 2.4);
       c.scalePulse = Math.max(0, c.scalePulse - dt * 2.5);
 
-      const targetX = spanCenterX + Math.sin(c.orbitPhase + i * 1.5) * spanHalfX;
+      const targetX =
+        spanCenterX + Math.sin(c.orbitPhase + i * 1.5) * spanHalfX + this.windBiasX * 0.28;
       const targetZ = -1.25 + Math.cos(c.orbitPhase * 0.7 + i) * 0.28;
       const targetY = 2.48 + Math.sin(c.orbitPhase * 1.3 + i) * 0.08 + (i % 2) * 0.14;
 
@@ -547,9 +798,10 @@ export class TeaRoomFlowEngine {
       const d = this.raindrops[i];
       const def = HERB_DEFS[d.targetSlot];
       d.vy -= 3.6 * simDt;
+      d.x += d.vx * simDt;
       d.y += d.vy * simDt;
-      // Gently steer horizontally toward the planter soil
-      d.x += (def.position[0] - d.x) * Math.min(1, simDt * 3.2);
+      // Gently steer horizontally toward the planter soil while preserving wind slant early on
+      d.x += (def.position[0] - d.x) * Math.min(1, simDt * 3.0);
       d.z += (def.position[2] - d.z) * Math.min(1, simDt * 3.2);
 
       const soilY = def.position[1] + 0.34;
@@ -559,7 +811,26 @@ export class TeaRoomFlowEngine {
         herb.growth = Math.min(1, herb.growth + dropPower / def.waterNeeded);
         herb.swayPulse = 1;
         herb.waterGlow = 1;
+        state.recordRaindrop(d.golden);
         playRainPlink(d.targetSlot, d.golden);
+
+        if (
+          d.golden &&
+          state.keepsakes.includes('golden_whiskers') &&
+          state.upgrades.tea_cat > 0 &&
+          state.purrBoostUntil <= Date.now()
+        ) {
+          this.catPurrPulse = 1;
+          state.triggerPurrBoost();
+          this.spawnMote(
+            ROOM_POSITIONS.teaCat[0],
+            ROOM_POSITIONS.teaCat[1] + 0.52,
+            ROOM_POSITIONS.teaCat[2],
+            0,
+            '#ffe169',
+          );
+          playCatPurr();
+        }
 
         if (herb.growth >= 1) {
           this.harvestHerb(d.targetSlot, d.golden);
@@ -579,34 +850,90 @@ export class TeaRoomFlowEngine {
       const l = this.leaves[i];
       l.progress += simDt * l.speed;
       if (l.progress >= 1) {
-        this.teapotSteepPulse = 1;
-        this.teapotPourTimer = 1.05;
+        this.recordHerbSteep(l.kind);
+        const steepMult = this.activeBlend?.steepMultiplier ?? 1;
+        const payout = Math.max(1, Math.round(l.teaValue * steepMult));
         const cupCount = 1 + state.upgrades.porcelain_cups;
-        this.activePourCupIdx = (this.activePourCupIdx + 1) % cupCount;
-
-        state.addTea(l.teaValue, true);
-        this.teaEvents.push({ time: this.simTime, amount: l.teaValue });
-
-        const cupPos = ROOM_POSITIONS.teacups[this.activePourCupIdx];
-        this.spawnMote(
-          cupPos[0],
-          cupPos[1] + 0.28,
-          cupPos[2],
-          l.teaValue,
-          l.golden ? '#ffe169' : '#f4b860',
-        );
-        playTeaChime();
+        this.teapotSteepPulse = 1;
+        this.startOrAccumulatePour(payout, l.golden, this.currentLiquidColor, cupCount);
         this.leaves.splice(i, 1);
       }
     }
 
-    // 7. Rising serenity motes
+    // 6b. Physical teapot pour cycle & cup liquid refills
+    if (this.pourState.active) {
+      const p = (this.pourState.progress = Math.min(
+        1,
+        this.pourState.progress + dt / this.pourState.duration,
+      ));
+      const cup = this.cups[this.pourState.cupIndex];
+      this.teapotPourTimer = p >= 0.2 && p <= 0.72 ? 1 : 0;
+
+      if (p >= 0.22 && p < 0.72 && cup) {
+        const pourFrac = (p - 0.22) / 0.5;
+        cup.fillLevel = Math.max(cup.fillLevel, 0.12 + pourFrac * 0.88);
+      }
+
+      if (p >= 0.72 && !this.pourState.payoutAwarded) {
+        this.pourState.payoutAwarded = true;
+        if (cup) {
+          cup.fillLevel = 1.0;
+          cup.drainTimer = 0.42;
+        }
+        state.addTea(this.pourState.pendingTea, true);
+        this.teaEvents.push({ time: this.simTime, amount: this.pourState.pendingTea });
+
+        const cupPos = ROOM_POSITIONS.teacups[this.pourState.cupIndex] ?? ROOM_POSITIONS.teacups[0];
+        this.spawnAromaPuff(cupPos[0], cupPos[1] + 0.19, cupPos[2], this.currentSteamTint, 5);
+        this.spawnMote(
+          cupPos[0],
+          cupPos[1] + 0.28,
+          cupPos[2],
+          this.pourState.pendingTea,
+          this.pourState.golden ? '#ffe169' : '#f4b860',
+        );
+        playTeaChime();
+      }
+
+      if (p >= 1) {
+        this.pourState.active = false;
+        this.teapotPourTimer = 0;
+      }
+    } else {
+      this.teapotPourTimer = 0;
+    }
+
+    for (let idx = 0; idx < this.cups.length; idx++) {
+      const cup = this.cups[idx];
+      const activelyFilling =
+        this.pourState.active && this.pourState.cupIndex === idx && this.pourState.progress < 0.72;
+      if (!activelyFilling) {
+        if (cup.drainTimer > 0) {
+          cup.drainTimer = Math.max(0, cup.drainTimer - dt);
+        } else if (cup.fillLevel > 0.12) {
+          cup.fillLevel = Math.max(0.12, cup.fillLevel - dt * 1.15);
+        }
+      }
+    }
+
+    // 7. Rising serenity motes & cup aroma puffs
     for (let i = this.motes.length - 1; i >= 0; i--) {
       const m = this.motes[i];
       m.life += dt;
       m.y += m.vy * dt;
       if (m.life >= m.maxLife) {
         this.motes.splice(i, 1);
+      }
+    }
+
+    for (let i = this.aromaPuffs.length - 1; i >= 0; i--) {
+      const a = this.aromaPuffs[i];
+      a.life += dt;
+      a.x += a.vx * dt;
+      a.y += a.vy * dt;
+      a.z += a.vz * dt;
+      if (a.life >= a.maxLife) {
+        this.aromaPuffs.splice(i, 1);
       }
     }
 
@@ -633,7 +960,28 @@ export class TeaRoomFlowEngine {
         activeDrops: this.raindrops.length,
         activeLeaves: this.leaves.length,
       });
+      state.setActiveBlend(this.buildBlendSnapshot());
     }
+  }
+
+  getAudioFlowMetrics(): { steamRate: number; rainRate: number } {
+    const state = useGameStore.getState();
+    const speedMult = this.getSpeedMultiplier();
+    const boilRate = 0.95 * (1 + state.upgrades.hearth_embers * 0.28);
+    const kettleMult = state.upgrades.copper_kettle > 0 ? 2.1 : 1;
+    const stokeBoost = (this.kettleMainPulse + this.kettleCopperPulse) * 1.6;
+    const steamRate = boilRate * kettleMult * speedMult + stokeBoost;
+
+    const telemetryDropsPerSec = state.telemetry.rainPerMin / 60;
+    const activeDropFactor = this.raindrops.length * 0.45;
+    let boopBoost = 0;
+    const activeClouds = this.getActiveCloudCount();
+    for (let i = 0; i < activeClouds; i++) {
+      boopBoost += this.clouds[i].boopPulse * 1.4;
+    }
+    const rainRate = Math.max(telemetryDropsPerSec, activeDropFactor) + boopBoost;
+
+    return { steamRate, rainRate };
   }
 }
 
