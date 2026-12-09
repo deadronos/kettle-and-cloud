@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
+  Bell,
   BookOpen,
   ChevronLeft,
   ChevronRight,
@@ -18,7 +19,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { resumeAudioOnGesture } from '../game/audio';
-import { getAromaMultiplier, getCeremonyReward, useGameStore } from '../game/store';
+import { getAromaMultiplier, getNextAromaProgress, useGameStore } from '../game/store';
 import {
   UPGRADE_DEFS,
   formatTea,
@@ -39,50 +40,122 @@ export function TeaRoomHud() {
   const aromaEssence = useGameStore((s) => s.aromaEssence);
   const upgrades = useGameStore((s) => s.upgrades);
   const mood = useGameStore((s) => s.mood);
-  const soundEnabled = useGameStore((s) => s.soundEnabled);
+  const ambienceEnabled = useGameStore((s) => s.ambienceEnabled);
+  const sfxEnabled = useGameStore((s) => s.sfxEnabled);
+  const ambienceVolume = useGameStore((s) => s.ambienceVolume);
+  const sfxVolume = useGameStore((s) => s.sfxVolume);
   const motionPaused = useGameStore((s) => s.motionPaused);
   const purrBoostUntil = useGameStore((s) => s.purrBoostUntil);
   const offlineBanner = useGameStore((s) => s.offlineBanner);
   const telemetry = useGameStore((s) => s.telemetry);
+  const drawerOpen = useGameStore((s) => s.drawerOpen);
 
   const buyUpgrade = useGameStore((s) => s.buyUpgrade);
   const setMood = useGameStore((s) => s.setMood);
   const toggleSound = useGameStore((s) => s.toggleSound);
+  const toggleAmbience = useGameStore((s) => s.toggleAmbience);
+  const toggleSfx = useGameStore((s) => s.toggleSfx);
+  const setAmbienceVolume = useGameStore((s) => s.setAmbienceVolume);
+  const setSfxVolume = useGameStore((s) => s.setSfxVolume);
   const toggleMotionPaused = useGameStore((s) => s.toggleMotionPaused);
+  const setDrawerOpen = useGameStore((s) => s.setDrawerOpen);
+  const toggleDrawer = useGameStore((s) => s.toggleDrawer);
   const dismissOfflineBanner = useGameStore((s) => s.dismissOfflineBanner);
 
-  const [drawerOpen, setDrawerOpen] = useState(true);
+  const [audioPopoverOpen, setAudioPopoverOpen] = useState(false);
   const [tab, setTab] = useState<TabFilter>('all');
   const [now, setNow] = useState(() => Date.now());
   const ceremonyDialogRef = useRef<HTMLDialogElement>(null);
   const journalDialogRef = useRef<HTMLDialogElement>(null);
   const settingsDialogRef = useRef<HTMLDialogElement>(null);
+  const audioControlRef = useRef<HTMLDivElement>(null);
+  const audioPopoverId = useId();
+  const ambienceSliderId = useId();
+  const sfxSliderId = useId();
+
+  useEffect(() => {
+    const mql = window.matchMedia('(min-width: 1080px)');
+    const handleChange = (e: MediaQueryListEvent) => setDrawerOpen(e.matches);
+    mql.addEventListener('change', handleChange);
+    return () => mql.removeEventListener('change', handleChange);
+  }, [setDrawerOpen]);
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 500);
     return () => window.clearInterval(id);
   }, []);
 
-  const ceremonyReward = getCeremonyReward(lifetimeTea, aromaEssence);
+  useEffect(() => {
+    if (!audioPopoverOpen) return;
+
+    const handlePointerDown = (e: PointerEvent) => {
+      if (audioControlRef.current && !audioControlRef.current.contains(e.target as Node)) {
+        setAudioPopoverOpen(false);
+      }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setAudioPopoverOpen(false);
+      }
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [audioPopoverOpen]);
+
+  const aromaProgress = getNextAromaProgress(lifetimeTea, aromaEssence);
+  const ceremonyReward = aromaProgress.claimable;
+  const aromaPct = Math.round(aromaProgress.progress * 100);
   const aromaMult = getAromaMultiplier(aromaEssence);
   const purrRemaining = Math.max(0, Math.ceil((purrBoostUntil - now) / 1000));
+  const anyAudioEnabled = ambienceEnabled || sfxEnabled;
+  const anyAudioAudible = (ambienceEnabled && ambienceVolume > 0) || (sfxEnabled && sfxVolume > 0);
+
+  const affordableCount = UPGRADE_DEFS.reduce((count, def) => {
+    const level = upgrades[def.id] ?? 0;
+    if (level >= def.maxLevel) return count;
+    return tea >= getUpgradeCost(def, level) ? count + 1 : count;
+  }, 0);
 
   const visibleUpgrades = UPGRADE_DEFS.filter((u) => tab === 'all' || u.category === tab);
 
   const openCeremonyDialog = () => {
+    setAudioPopoverOpen(false);
     ceremonyDialogRef.current?.showModal();
   };
 
   const openJournalDialog = () => {
+    setAudioPopoverOpen(false);
     journalDialogRef.current?.showModal();
   };
 
   const openSettingsDialog = () => {
+    setAudioPopoverOpen(false);
     settingsDialogRef.current?.showModal();
   };
 
-  const handleToggleSound = () => {
+  const handleToggleAudioPopover = () => {
+    resumeAudioOnGesture();
+    setAudioPopoverOpen((open) => !open);
+  };
+
+  const handleToggleAllAudio = () => {
     toggleSound();
+    resumeAudioOnGesture();
+  };
+
+  const handleToggleAmbience = () => {
+    toggleAmbience();
+    resumeAudioOnGesture();
+  };
+
+  const handleToggleSfx = () => {
+    toggleSfx();
     resumeAudioOnGesture();
   };
 
@@ -132,6 +205,29 @@ export function TeaRoomHud() {
             <Leaf size={13} /> {telemetry.leavesPerMin}/m
           </span>
         </div>
+
+        <div className="aroma-progress">
+          <div className="aroma-progress-head">
+            <span className="aroma-progress-label">
+              {ceremonyReward > 0
+                ? `Aroma Ready (+${ceremonyReward}) · Next +${ceremonyReward + 1}`
+                : 'Next Aroma'}
+            </span>
+            <span className="aroma-progress-value">
+              {formatTea(lifetimeTea)} / {formatTea(aromaProgress.nextThresholdTea)}
+            </span>
+          </div>
+          <div
+            className="aroma-progress-track"
+            role="progressbar"
+            aria-label="Progress toward next Moonlight Ceremony Aroma point"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={aromaPct}
+          >
+            <div className="aroma-progress-fill" style={{ width: `${aromaPct}%` }} />
+          </div>
+        </div>
       </header>
 
       {/* Top-Right: Mood, Audio, Motion Pause, Ceremony Modal */}
@@ -158,15 +254,110 @@ export function TeaRoomHud() {
         </div>
 
         <div className="hud-card action-bar">
-          <button
-            type="button"
-            className={`icon-btn ${soundEnabled ? 'is-active' : ''}`}
-            onClick={handleToggleSound}
-            aria-label={soundEnabled ? 'Mute tea room audio' : 'Enable tea room audio'}
-            title={soundEnabled ? 'Mute chimes' : 'Enable cozy chimes'}
-          >
-            {soundEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}
-          </button>
+          <div className="audio-control-wrap" ref={audioControlRef}>
+            <button
+              type="button"
+              className={`icon-btn ${anyAudioEnabled ? 'is-active' : ''} ${audioPopoverOpen ? 'is-popover-open' : ''}`}
+              onClick={handleToggleAudioPopover}
+              aria-expanded={audioPopoverOpen}
+              aria-controls={audioPopoverId}
+              aria-haspopup="dialog"
+              aria-label="Audio settings"
+              title="Audio controls"
+            >
+              {anyAudioAudible ? <Volume2 size={16} /> : <VolumeX size={16} />}
+            </button>
+
+            {audioPopoverOpen && (
+              <div
+                id={audioPopoverId}
+                className="hud-card audio-popover"
+                role="dialog"
+                aria-label="Tea room audio controls"
+              >
+                <div className="audio-popover-head">
+                  <span className="audio-popover-title">Tea Room Audio</span>
+                  <button type="button" className="audio-all-btn" onClick={handleToggleAllAudio}>
+                    {anyAudioEnabled ? 'Mute all' : 'Enable all'}
+                  </button>
+                </div>
+
+                <div className={`audio-channel ${ambienceEnabled ? 'is-enabled' : 'is-muted'}`}>
+                  <div className="audio-channel-top">
+                    <label htmlFor={ambienceSliderId} className="audio-channel-label">
+                      <CloudRain size={14} />
+                      <span>Ambience</span>
+                      <span className="audio-channel-hint">Simmer &amp; rain</span>
+                    </label>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={ambienceEnabled}
+                      aria-label="Toggle ambient kettle and rain audio"
+                      className={`audio-switch ${ambienceEnabled ? 'is-on' : ''}`}
+                      onClick={handleToggleAmbience}
+                    >
+                      <span className="audio-switch-thumb" />
+                    </button>
+                  </div>
+                  <div className="audio-slider-row">
+                    <input
+                      id={ambienceSliderId}
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={1}
+                      value={Math.round(ambienceVolume * 100)}
+                      onChange={(e) => {
+                        resumeAudioOnGesture();
+                        setAmbienceVolume(Number(e.target.value) / 100);
+                      }}
+                      className="audio-slider"
+                      aria-label="Ambience volume"
+                    />
+                    <span className="audio-pct">{Math.round(ambienceVolume * 100)}%</span>
+                  </div>
+                </div>
+
+                <div className={`audio-channel ${sfxEnabled ? 'is-enabled' : 'is-muted'}`}>
+                  <div className="audio-channel-top">
+                    <label htmlFor={sfxSliderId} className="audio-channel-label">
+                      <Bell size={14} />
+                      <span>Chimes &amp; SFX</span>
+                      <span className="audio-channel-hint">Drops &amp; kettle</span>
+                    </label>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={sfxEnabled}
+                      aria-label="Toggle chimes and sound effects"
+                      className={`audio-switch ${sfxEnabled ? 'is-on' : ''}`}
+                      onClick={handleToggleSfx}
+                    >
+                      <span className="audio-switch-thumb" />
+                    </button>
+                  </div>
+                  <div className="audio-slider-row">
+                    <input
+                      id={sfxSliderId}
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={1}
+                      value={Math.round(sfxVolume * 100)}
+                      onChange={(e) => {
+                        resumeAudioOnGesture();
+                        setSfxVolume(Number(e.target.value) / 100);
+                      }}
+                      className="audio-slider"
+                      aria-label="Chimes and SFX volume"
+                    />
+                    <span className="audio-pct">{Math.round(sfxVolume * 100)}%</span>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
 
           <button
             type="button"
@@ -202,10 +393,19 @@ export function TeaRoomHud() {
             type="button"
             className={`ceremony-btn ${ceremonyReward > 0 ? 'is-ready' : ''}`}
             onClick={openCeremonyDialog}
+            title={
+              ceremonyReward > 0
+                ? `Moonlight Ceremony ready (+${ceremonyReward} Aroma)`
+                : `${formatTea(aromaProgress.teaRemaining)} Tea to next Aroma`
+            }
           >
             <Sparkles size={15} />
             <span>Ceremony</span>
-            {ceremonyReward > 0 && <span className="ready-dot" aria-hidden="true" />}
+            {ceremonyReward > 0 && (
+              <span className="ceremony-ready-badge" aria-hidden="true">
+                +{ceremonyReward}
+              </span>
+            )}
           </button>
         </div>
       </div>
@@ -241,12 +441,29 @@ export function TeaRoomHud() {
       <aside className={`upgrade-drawer ${drawerOpen ? 'is-open' : 'is-closed'}`}>
         <button
           type="button"
-          className="drawer-toggle"
-          onClick={() => setDrawerOpen((v) => !v)}
-          aria-label={drawerOpen ? 'Hide tea room upgrades' : 'Show tea room upgrades'}
-          title={drawerOpen ? 'Collapse shelf' : 'Open shelf'}
+          className={`drawer-toggle ${!drawerOpen && affordableCount > 0 ? 'has-affordable' : ''}`}
+          onClick={toggleDrawer}
+          aria-label={
+            drawerOpen
+              ? 'Hide tea room upgrades'
+              : affordableCount > 0
+                ? `Show tea room upgrades (${affordableCount} affordable)`
+                : 'Show tea room upgrades'
+          }
+          title={
+            drawerOpen
+              ? 'Collapse shelf'
+              : affordableCount > 0
+                ? `Open shelf (${affordableCount} upgrade${affordableCount === 1 ? '' : 's'} affordable)`
+                : 'Open shelf'
+          }
         >
           {drawerOpen ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
+          {!drawerOpen && affordableCount > 0 && (
+            <span className="drawer-badge" aria-hidden="true">
+              {affordableCount}
+            </span>
+          )}
         </button>
 
         <div className="hud-card drawer-panel">

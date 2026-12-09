@@ -3,7 +3,7 @@ import { Check, Sparkles, X } from 'lucide-react';
 import {
   getAromaMultiplier,
   getAvailableAroma,
-  getCeremonyReward,
+  getNextAromaProgress,
   useGameStore,
 } from '../game/store';
 import { KEEPSAKE_DEFS, formatTea } from '../game/types';
@@ -32,7 +32,9 @@ export function CeremonyDialog({ dialogRef }: { dialogRef: RefObject<HTMLDialogE
 
   useDialogLightDismiss(dialogRef, handleClose);
 
-  const ceremonyReward = getCeremonyReward(lifetimeTea, aromaEssence);
+  const aromaProgress = getNextAromaProgress(lifetimeTea, aromaEssence);
+  const ceremonyReward = aromaProgress.claimable;
+  const aromaPct = Math.round(aromaProgress.progress * 100);
   const aromaMult = getAromaMultiplier(aromaEssence);
   const availableAroma = getAvailableAroma(aromaEssence, aromaSpent);
 
@@ -89,6 +91,25 @@ export function CeremonyDialog({ dialogRef }: { dialogRef: RefObject<HTMLDialogE
         </div>
       </div>
 
+      <div className="dialog-aroma-progress">
+        <div className="aroma-progress-head">
+          <span className="aroma-progress-label">Progress to Aroma #{aromaProgress.nextTotal}</span>
+          <span className="aroma-progress-value">
+            {formatTea(lifetimeTea)} / {formatTea(aromaProgress.nextThresholdTea)} Tea ({aromaPct}%)
+          </span>
+        </div>
+        <div
+          className="aroma-progress-track"
+          role="progressbar"
+          aria-label="Progress toward next Moonlight Ceremony Aroma point"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={aromaPct}
+        >
+          <div className="aroma-progress-fill" style={{ width: `${aromaPct}%` }} />
+        </div>
+      </div>
+
       <section className="keepsake-section" aria-label="Ceremony Keepsakes">
         <div className="keepsake-header">
           <h2>Ceremony Keepsakes</h2>
@@ -135,7 +156,7 @@ export function CeremonyDialog({ dialogRef }: { dialogRef: RefObject<HTMLDialogE
       <p className="dialog-note">
         {ceremonyReward > 0
           ? `Hosting now grants +${ceremonyReward} Aroma Essence (new multiplier: ${getAromaMultiplier(aromaEssence + ceremonyReward).toFixed(1)}x).`
-          : 'Brew at least 1,800 lifetime Tea to distill your first Aroma Essence.'}
+          : `Brew ${formatTea(aromaProgress.teaRemaining)} more lifetime Tea to distill your next Aroma Essence.`}
       </p>
 
       <form method="dialog" className="dialog-actions dialog-actions-end">

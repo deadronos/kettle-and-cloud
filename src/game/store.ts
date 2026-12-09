@@ -23,6 +23,16 @@ export interface TelemetrySnapshot {
   activeLeaves: number;
 }
 
+export interface AromaProgress {
+  currentTotal: number;
+  nextTotal: number;
+  claimable: number;
+  prevThresholdTea: number;
+  nextThresholdTea: number;
+  teaRemaining: number;
+  progress: number;
+}
+
 export interface PersistedGameData {
   tea: number;
   lifetimeTea: number;
@@ -40,7 +50,12 @@ export interface PersistedGameData {
 
 interface GameState extends PersistedGameData {
   soundEnabled: boolean;
+  ambienceEnabled: boolean;
+  sfxEnabled: boolean;
+  ambienceVolume: number;
+  sfxVolume: number;
   motionPaused: boolean;
+  drawerOpen: boolean;
   purrBoostUntil: number;
   offlineBanner: { seconds: number; earned: number } | null;
   sessionEpoch: number;
@@ -54,7 +69,15 @@ interface GameState extends PersistedGameData {
   recordHerbHarvest: (kind: HerbKind) => void;
   setMood: (mood: RoomMood) => void;
   toggleSound: () => void;
+  toggleAmbience: () => void;
+  toggleSfx: () => void;
+  setAmbienceEnabled: (enabled: boolean) => void;
+  setSfxEnabled: (enabled: boolean) => void;
+  setAmbienceVolume: (volume: number) => void;
+  setSfxVolume: (volume: number) => void;
   toggleMotionPaused: () => void;
+  setDrawerOpen: (open: boolean) => void;
+  toggleDrawer: () => void;
   triggerPurrBoost: () => void;
   setTelemetry: (t: TelemetrySnapshot) => void;
   dismissOfflineBanner: () => void;
@@ -64,6 +87,8 @@ interface GameState extends PersistedGameData {
   exportSaveString: () => string;
   importSaveString: (raw: string) => { ok: true } | { ok: false; error: string };
 }
+
+const clampVolume = (v: number): number => Math.min(1, Math.max(0, v));
 
 const DEFAULT_UPGRADES: Record<UpgradeId, number> = {
   hearth_embers: 0,
@@ -230,12 +255,33 @@ function parseSavePayload(raw: string): unknown {
 }
 
 export function getCeremonyReward(lifetimeTea: number, currentEssence: number): number {
-  const totalPossible = Math.floor(Math.sqrt(lifetimeTea / 1800));
+  const totalPossible = Math.floor(Math.sqrt(Math.max(0, lifetimeTea) / 1800));
   return Math.max(0, totalPossible - currentEssence);
 }
 
 export function getAvailableAroma(aromaEssence: number, aromaSpent: number): number {
   return Math.max(0, aromaEssence - aromaSpent);
+}
+
+export function getNextAromaProgress(lifetimeTea: number, currentEssence: number): AromaProgress {
+  const safeLifetime = Math.max(0, lifetimeTea);
+  const totalPossible = Math.floor(Math.sqrt(safeLifetime / 1800));
+  const nextTotal = Math.max(currentEssence, totalPossible) + 1;
+  const prevLevel = nextTotal - 1;
+  const prevThresholdTea = 1800 * prevLevel * prevLevel;
+  const nextThresholdTea = 1800 * nextTotal * nextTotal;
+  const span = Math.max(1, nextThresholdTea - prevThresholdTea);
+  const rawProgress = (safeLifetime - prevThresholdTea) / span;
+
+  return {
+    currentTotal: totalPossible,
+    nextTotal,
+    claimable: Math.max(0, totalPossible - currentEssence),
+    prevThresholdTea,
+    nextThresholdTea,
+    teaRemaining: Math.max(0, Math.ceil(nextThresholdTea - safeLifetime)),
+    progress: Math.min(1, Math.max(0, rawProgress)),
+  };
 }
 
 export function getAromaMultiplier(aromaEssence: number): number {
@@ -315,7 +361,12 @@ export const useGameStore = create<GameState>()(
       discoveredHerbs: { ...DEFAULT_DISCOVERED_HERBS },
       mood: 'golden',
       soundEnabled: false,
+      ambienceEnabled: false,
+      sfxEnabled: false,
+      ambienceVolume: 0.6,
+      sfxVolume: 0.75,
       motionPaused: false,
+      drawerOpen: typeof window !== 'undefined' ? window.innerWidth >= 1080 : true,
       purrBoostUntil: 0,
       lastSavedAt: Date.now(),
       offlineBanner: null,
@@ -411,9 +462,65 @@ export const useGameStore = create<GameState>()(
 
       setMood: (mood) => set({ mood }),
 
-      toggleSound: () => set((state) => ({ soundEnabled: !state.soundEnabled })),
+      toggleSound: () =>
+        set((state) => {
+          const next = !(state.ambienceEnabled || state.sfxEnabled);
+          return {
+            soundEnabled: next,
+            ambienceEnabled: next,
+            sfxEnabled: next,
+          };
+        }),
+
+      toggleAmbience: () =>
+        set((state) => {
+          const nextAmbience = !state.ambienceEnabled;
+          return {
+            ambienceEnabled: nextAmbience,
+            ambienceVolume: nextAmbience && state.ambienceVolume <= 0 ? 0.5 : state.ambienceVolume,
+            soundEnabled: nextAmbience || state.sfxEnabled,
+          };
+        }),
+
+      toggleSfx: () =>
+        set((state) => {
+          const nextSfx = !state.sfxEnabled;
+          return {
+            sfxEnabled: nextSfx,
+            sfxVolume: nextSfx && state.sfxVolume <= 0 ? 0.65 : state.sfxVolume,
+            soundEnabled: state.ambienceEnabled || nextSfx,
+          };
+        }),
+
+      setAmbienceEnabled: (enabled) =>
+        set((state) => ({
+          ambienceEnabled: enabled,
+          ambienceVolume: enabled && state.ambienceVolume <= 0 ? 0.5 : state.ambienceVolume,
+          soundEnabled: enabled || state.sfxEnabled,
+        })),
+
+      setSfxEnabled: (enabled) =>
+        set((state) => ({
+          sfxEnabled: enabled,
+          sfxVolume: enabled && state.sfxVolume <= 0 ? 0.65 : state.sfxVolume,
+          soundEnabled: state.ambienceEnabled || enabled,
+        })),
+
+      setAmbienceVolume: (volume) =>
+        set({
+          ambienceVolume: clampVolume(volume),
+        }),
+
+      setSfxVolume: (volume) =>
+        set({
+          sfxVolume: clampVolume(volume),
+        }),
 
       toggleMotionPaused: () => set((state) => ({ motionPaused: !state.motionPaused })),
+
+      setDrawerOpen: (drawerOpen) => set({ drawerOpen }),
+
+      toggleDrawer: () => set((state) => ({ drawerOpen: !state.drawerOpen })),
 
       triggerPurrBoost: () => {
         const state = get();
@@ -530,12 +637,44 @@ export const useGameStore = create<GameState>()(
     }),
     {
       name: 'kettle-and-cloud-save-v1',
-      partialize: extractPersistedData,
+      partialize: (state) => ({
+        ...extractPersistedData(state),
+        soundEnabled: state.soundEnabled,
+        ambienceEnabled: state.ambienceEnabled,
+        sfxEnabled: state.sfxEnabled,
+        ambienceVolume: state.ambienceVolume,
+        sfxVolume: state.sfxVolume,
+      }),
       merge: (persistedState, currentState) => {
         const sanitized = sanitizePersistedData(persistedState, currentState.lastSavedAt);
+        const persisted = (persistedState as Partial<GameState> | undefined) ?? {};
+        const legacySound =
+          typeof persisted.soundEnabled === 'boolean' ? persisted.soundEnabled : undefined;
+        const ambienceEnabled =
+          typeof persisted.ambienceEnabled === 'boolean'
+            ? persisted.ambienceEnabled
+            : (legacySound ?? currentState.ambienceEnabled);
+        const sfxEnabled =
+          typeof persisted.sfxEnabled === 'boolean'
+            ? persisted.sfxEnabled
+            : (legacySound ?? currentState.sfxEnabled);
+        const ambienceVolume =
+          typeof persisted.ambienceVolume === 'number' && Number.isFinite(persisted.ambienceVolume)
+            ? clampVolume(persisted.ambienceVolume)
+            : currentState.ambienceVolume;
+        const sfxVolume =
+          typeof persisted.sfxVolume === 'number' && Number.isFinite(persisted.sfxVolume)
+            ? clampVolume(persisted.sfxVolume)
+            : currentState.sfxVolume;
+
         return {
           ...currentState,
           ...sanitized,
+          ambienceEnabled,
+          sfxEnabled,
+          ambienceVolume,
+          sfxVolume,
+          soundEnabled: ambienceEnabled || sfxEnabled,
         };
       },
     },

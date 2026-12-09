@@ -611,6 +611,26 @@ export class TeaRoomFlowEngine {
       });
     }
   }
+
+  getAudioFlowMetrics(): { steamRate: number; rainRate: number } {
+    const state = useGameStore.getState();
+    const speedMult = this.getSpeedMultiplier();
+    const boilRate = 0.95 * (1 + state.upgrades.hearth_embers * 0.28);
+    const kettleMult = state.upgrades.copper_kettle > 0 ? 2.1 : 1;
+    const stokeBoost = (this.kettleMainPulse + this.kettleCopperPulse) * 1.6;
+    const steamRate = boilRate * kettleMult * speedMult + stokeBoost;
+
+    const telemetryDropsPerSec = state.telemetry.rainPerMin / 60;
+    const activeDropFactor = this.raindrops.length * 0.45;
+    let boopBoost = 0;
+    const activeClouds = this.getActiveCloudCount();
+    for (let i = 0; i < activeClouds; i++) {
+      boopBoost += this.clouds[i].boopPulse * 1.4;
+    }
+    const rainRate = Math.max(telemetryDropsPerSec, activeDropFactor) + boopBoost;
+
+    return { steamRate, rainRate };
+  }
 }
 
 export const flowEngine = new TeaRoomFlowEngine();
