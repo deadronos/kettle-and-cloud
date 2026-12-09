@@ -14,6 +14,7 @@ import {
   Settings,
   Sparkles,
   Sun,
+  SunMoon,
   Sunrise,
   Volume2,
   VolumeX,
@@ -40,6 +41,7 @@ export function TeaRoomHud() {
   const aromaEssence = useGameStore((s) => s.aromaEssence);
   const upgrades = useGameStore((s) => s.upgrades);
   const mood = useGameStore((s) => s.mood);
+  const lightingPhase = useGameStore((s) => s.lightingPhase);
   const ambienceEnabled = useGameStore((s) => s.ambienceEnabled);
   const sfxEnabled = useGameStore((s) => s.sfxEnabled);
   const ambienceVolume = useGameStore((s) => s.ambienceVolume);
@@ -150,6 +152,8 @@ export function TeaRoomHud() {
     resumeAudioOnGesture();
   };
 
+  const activePhase = mood === 'auto' ? lightingPhase : mood;
+
   const handleToggleAmbience = () => {
     toggleAmbience();
     resumeAudioOnGesture();
@@ -161,7 +165,7 @@ export function TeaRoomHud() {
   };
 
   return (
-    <div className={`hud-root mood-${mood}`}>
+    <div className={`hud-root mood-${activePhase}`}>
       {/* Top-Left: Tea Balance & Living Flow Chain */}
       <header className="hud-card brand-card">
         <div className="brand-header">
@@ -268,6 +272,7 @@ export function TeaRoomHud() {
               ['morning', 'Morning light', Sunrise],
               ['golden', 'Golden hour', Sun],
               ['twilight', 'Twilight', Moon],
+              ['auto', 'Auto day/night cycle', SunMoon],
             ] as [RoomMood, string, typeof Sun][]
           ).map(([key, label, Icon]) => (
             <button

@@ -10,6 +10,7 @@ import {
   type HerbKind,
   type KeepsakeId,
   type LifetimeStats,
+  type LightingPhase,
   type RoomMood,
   type UpgradeId,
 } from './types';
@@ -50,6 +51,7 @@ export interface PersistedGameData {
 }
 
 interface GameState extends PersistedGameData {
+  lightingPhase: LightingPhase;
   soundEnabled: boolean;
   ambienceEnabled: boolean;
   sfxEnabled: boolean;
@@ -70,6 +72,7 @@ interface GameState extends PersistedGameData {
   recordRaindrop: (golden: boolean) => void;
   recordHerbHarvest: (kind: HerbKind) => void;
   setMood: (mood: RoomMood) => void;
+  setLightingPhase: (phase: LightingPhase) => void;
   toggleSound: () => void;
   toggleAmbience: () => void;
   toggleSfx: () => void;
@@ -124,7 +127,7 @@ const DEFAULT_DISCOVERED_HERBS: Record<HerbKind, number> = {
   matcha: 0,
 };
 
-const VALID_MOODS: readonly RoomMood[] = ['morning', 'golden', 'twilight'];
+const VALID_MOODS: readonly RoomMood[] = ['morning', 'golden', 'twilight', 'auto'];
 const VALID_KEEPSAKES = new Set<string>(KEEPSAKE_DEFS.map((k) => k.id));
 const SAVE_PREFIX = 'KAC1:';
 
@@ -363,6 +366,7 @@ export const useGameStore = create<GameState>()(
       stats: { ...DEFAULT_STATS },
       discoveredHerbs: { ...DEFAULT_DISCOVERED_HERBS },
       mood: 'golden',
+      lightingPhase: 'golden',
       soundEnabled: false,
       ambienceEnabled: false,
       sfxEnabled: false,
@@ -464,7 +468,13 @@ export const useGameStore = create<GameState>()(
           },
         })),
 
-      setMood: (mood) => set({ mood }),
+      setMood: (mood) =>
+        set((state) => ({
+          mood,
+          lightingPhase: mood === 'auto' ? state.lightingPhase : mood,
+        })),
+
+      setLightingPhase: (lightingPhase) => set({ lightingPhase }),
 
       toggleSound: () =>
         set((state) => {
@@ -580,6 +590,7 @@ export const useGameStore = create<GameState>()(
           stats: { ...DEFAULT_STATS },
           discoveredHerbs: { ...DEFAULT_DISCOVERED_HERBS },
           mood: 'golden',
+          lightingPhase: 'golden',
           purrBoostUntil: 0,
           activeBlend: null,
           lastSavedAt: Date.now(),

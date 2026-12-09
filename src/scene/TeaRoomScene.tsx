@@ -1,13 +1,24 @@
-import { Suspense, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { ContactShadows, OrbitControls, Sparkles } from '@react-three/drei';
 import * as THREE from 'three';
 import { updateAmbientAudio } from '../game/audio';
 import { flowEngine } from '../game/flowEngine';
 import { useGameStore } from '../game/store';
-import { HERB_DEFS, ROOM_POSITIONS, type RoomMood } from '../game/types';
+import { HERB_DEFS, ROOM_POSITIONS } from '../game/types';
+import {
+  MOOD_ATMOSPHERE,
+  blendMoodColor,
+  blendMoodNumber,
+  blendSunPos,
+  dayNightClock,
+} from './dayNightCycle';
+import { FloatingPopups } from './FloatingPopups';
 import { FlowParticles } from './FlowParticles';
 import {
+  BambooWhiskUnit,
+  CatCushionUnit,
+  CeramicBowlsUnit,
   CloudUnit,
   GoldenSunbeams,
   HerbPlanterUnit,
@@ -16,72 +27,13 @@ import {
   RoomShell,
   TeaCatUnit,
   TeaServiceUnit,
+  WindChimeUnit,
 } from './RoomModels';
-
-const MOOD_LIGHTING: Record<
-  RoomMood,
-  {
-    bg: string;
-    ambient: string;
-    ambientInt: number;
-    sunColor: string;
-    sunInt: number;
-    sunPos: [number, number, number];
-    fillColor: string;
-    fillInt: number;
-    sparkleColor: string;
-  }
-> = {
-  morning: {
-    bg: '#e9efe7',
-    ambient: '#f7f5ee',
-    ambientInt: 0.95,
-    sunColor: '#fff6de',
-    sunInt: 1.7,
-    sunPos: [3.2, 6.2, -3.4],
-    fillColor: '#cfe4f5',
-    fillInt: 0.55,
-    sparkleColor: '#fff4c7',
-  },
-  golden: {
-    bg: '#efe3d1',
-    ambient: '#ffebd2',
-    ambientInt: 0.85,
-    sunColor: '#ffb76b',
-    sunInt: 2.05,
-    sunPos: [4.2, 4.6, -2.8],
-    fillColor: '#ffd4a3',
-    fillInt: 0.55,
-    sparkleColor: '#ffd984',
-  },
-  twilight: {
-    bg: '#23283b',
-    ambient: '#6f7ca6',
-    ambientInt: 0.65,
-    sunColor: '#9eb8f0',
-    sunInt: 0.95,
-    sunPos: [-2.5, 5.5, -4.0],
-    fillColor: '#ffad66',
-    fillInt: 0.5,
-    sparkleColor: '#c8d9ff',
-  },
-};
+import { WindowBackdrop } from './WindowBackdrop';
 
 const BASE_TARGET = new THREE.Vector3(0.05, 0.95, -0.15);
 const DRAWER_OPEN_TARGET = new THREE.Vector3(0.75, 0.95, -0.75);
 const RIGHT_DRAWER_MEDIA_QUERY = '(min-width: 721px)';
-
-function SimulationTicker() {
-  useFrame((_state, delta) => {
-    const paused = useGameStore.getState().motionPaused;
-    if (!paused) {
-      flowEngine.step(delta);
-    }
-    const { steamRate, rainRate } = flowEngine.getAudioFlowMetrics();
-    updateAmbientAudio(delta, steamRate, rainRate, paused);
-  });
-  return null;
-}
 
 function FramedOrbitControls() {
   const drawerOpen = useGameStore((s) => s.drawerOpen);
@@ -157,25 +109,65 @@ function FramedOrbitControls() {
   );
 }
 
-function TeaRoomContents() {
-  const upgrades = useGameStore((s) => s.upgrades);
-  const mood = useGameStore((s) => s.mood);
-  const motionPaused = useGameStore((s) => s.motionPaused);
-  const lighting = MOOD_LIGHTING[mood];
+function SimulationAndAtmosphere() {
+  const bgRef = useRef<THREE.Color>(null);
+  const fogRef = useRef<THREE.Fog>(null);
+  const ambientRef = useRef<THREE.AmbientLight>(null);
+  const sunRef = useRef<THREE.DirectionalLight>(null);
+  const fillRef = useRef<THREE.DirectionalLight>(null);
+  const tempColor = useMemo(() => new THREE.Color(), []);
 
-  const cloudCount = Math.min(4, 1 + upgrades.cloud_nursery);
-  const unlockedHerbs = HERB_DEFS.filter((h) => !h.unlockUpgrade || upgrades[h.unlockUpgrade] > 0);
+  useFrame((_state, delta) => {
+    const store = useGameStore.getState();
+    if (!store.motionPaused) {
+      flowEngine.step(delta);
+    }
+    const { steamRate, rainRate } = flowEngine.getAudioFlowMetrics();
+    updateAmbientAudio(delta, steamRate, rainRate, store.motionPaused);
+
+    dayNightClock.step(delta, store.mood, store.motionPaused);
+    if (store.mood === 'auto' && store.lightingPhase !== dayNightClock.phase) {
+      store.setLightingPhase(dayNightClock.phase);
+    }
+
+    const { weights } = dayNightClock;
+    blendMoodColor(tempColor, 'bg', weights);
+    if (bgRef.current) {
+      bgRef.current.copy(tempColor);
+    }
+    if (fogRef.current) {
+      fogRef.current.color.copy(tempColor);
+    }
+    if (ambientRef.current) {
+      blendMoodColor(ambientRef.current.color, 'ambient', weights);
+      ambientRef.current.intensity = blendMoodNumber('ambientInt', weights);
+    }
+    if (sunRef.current) {
+      blendMoodColor(sunRef.current.color, 'sunColor', weights);
+      sunRef.current.intensity = blendMoodNumber('sunInt', weights);
+      blendSunPos(sunRef.current.position, weights);
+    }
+    if (fillRef.current) {
+      blendMoodColor(fillRef.current.color, 'fillColor', weights);
+      fillRef.current.intensity = blendMoodNumber('fillInt', weights);
+    }
+  });
 
   return (
     <>
-      <color attach="background" args={[lighting.bg]} />
-      <fog attach="fog" args={[lighting.bg, 11, 22]} />
+      <color ref={bgRef} attach="background" args={[MOOD_ATMOSPHERE.golden.bg]} />
+      <fog ref={fogRef} attach="fog" args={[MOOD_ATMOSPHERE.golden.bg, 11, 22]} />
 
-      <ambientLight color={lighting.ambient} intensity={lighting.ambientInt} />
+      <ambientLight
+        ref={ambientRef}
+        color={MOOD_ATMOSPHERE.golden.ambient}
+        intensity={MOOD_ATMOSPHERE.golden.ambientInt}
+      />
       <directionalLight
-        position={lighting.sunPos}
-        color={lighting.sunColor}
-        intensity={lighting.sunInt}
+        ref={sunRef}
+        position={MOOD_ATMOSPHERE.golden.sunPos}
+        color={MOOD_ATMOSPHERE.golden.sunColor}
+        intensity={MOOD_ATMOSPHERE.golden.sunInt}
         castShadow
         shadow-mapSize={[1024, 1024]}
         shadow-camera-near={0.5}
@@ -187,14 +179,44 @@ function TeaRoomContents() {
         shadow-bias={-0.0008}
       />
       <directionalLight
+        ref={fillRef}
         position={[-4, 3.2, 4]}
-        color={lighting.fillColor}
-        intensity={lighting.fillInt}
+        color={MOOD_ATMOSPHERE.golden.fillColor}
+        intensity={MOOD_ATMOSPHERE.golden.fillInt}
       />
+    </>
+  );
+}
 
-      <SimulationTicker />
+function TeaRoomContents() {
+  const upgrades = useGameStore((s) => s.upgrades);
+  const lifetimeTea = useGameStore((s) => s.lifetimeTea);
+  const totalCupsBrewed = useGameStore((s) => s.totalCupsBrewed);
+  const ceremoniesHeld = useGameStore((s) => s.ceremoniesHeld);
+  const mood = useGameStore((s) => s.mood);
+  const lightingPhase = useGameStore((s) => s.lightingPhase);
+  const motionPaused = useGameStore((s) => s.motionPaused);
+
+  const activePhase = mood === 'auto' ? lightingPhase : mood;
+  const sparkleColor = MOOD_ATMOSPHERE[activePhase].sparkleColor;
+
+  const cloudCount = Math.min(4, 1 + upgrades.cloud_nursery);
+  const unlockedHerbs = HERB_DEFS.filter((h) => !h.unlockUpgrade || upgrades[h.unlockUpgrade] > 0);
+
+  // Progressive cozy milestone props
+  const hasWindChime =
+    lifetimeTea >= 15 || totalCupsBrewed >= 2 || upgrades.cloud_nursery > 0 || ceremoniesHeld > 0;
+  const hasCeramicBowls =
+    totalCupsBrewed >= 3 || lifetimeTea >= 35 || upgrades.porcelain_cups > 0 || ceremoniesHeld > 0;
+  const hasBambooWhisk = lifetimeTea >= 85 || upgrades.planter_mint > 0 || ceremoniesHeld > 0;
+  const hasCatCushion = lifetimeTea >= 140 || upgrades.tea_cat > 0 || ceremoniesHeld > 0;
+
+  return (
+    <>
+      <SimulationAndAtmosphere />
 
       <group position={[0, -0.35, 0]}>
+        <WindowBackdrop />
         <RoomShell />
         <KettleUnit isCopper={false} />
         {upgrades.copper_kettle > 0 && <KettleUnit isCopper />}
@@ -203,22 +225,27 @@ function TeaRoomContents() {
           <CloudUnit key={idx} index={idx} />
         ))}
 
-        <GoldenSunbeams mood={mood} />
+        <GoldenSunbeams mood={activePhase} />
 
         {unlockedHerbs.map((def) => (
           <HerbPlanterUnit key={def.kind} def={def} />
         ))}
 
         <TeaServiceUnit />
+        {hasWindChime && <WindChimeUnit />}
+        {hasCeramicBowls && <CeramicBowlsUnit />}
+        {hasBambooWhisk && <BambooWhiskUnit />}
+        {hasCatCushion && <CatCushionUnit />}
 
         {upgrades.paper_lanterns > 0 &&
           ROOM_POSITIONS.lanterns.map((pos, idx) => (
             <LanternUnit key={idx} position={pos} index={idx} />
           ))}
 
-        {upgrades.tea_cat > 0 && <TeaCatUnit />}
+        {upgrades.tea_cat > 0 && <TeaCatUnit hasCushion={hasCatCushion} />}
 
         <FlowParticles />
+        <FloatingPopups />
 
         {!motionPaused && (
           <Sparkles
@@ -228,7 +255,7 @@ function TeaRoomContents() {
             size={2.2}
             speed={0.22}
             opacity={0.45}
-            color={lighting.sparkleColor}
+            color={sparkleColor}
           />
         )}
 
@@ -245,6 +272,7 @@ export function TeaRoomScene() {
     <Canvas
       shadows
       dpr={[1, 2]}
+      gl={{ stencil: true, antialias: true }}
       camera={{ position: [4.8, 3.85, 5.2], fov: 36, near: 0.1, far: 40 }}
       className="scene-canvas"
     >

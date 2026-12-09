@@ -94,6 +94,16 @@ export interface SerenityMote {
   color: string;
 }
 
+export interface FloatingPopup {
+  id: number;
+  x: number;
+  y: number;
+  z: number;
+  text: string;
+  color: string;
+  createdAt: number;
+}
+
 export interface AromaPuff {
   id: number;
   x: number;
@@ -141,6 +151,7 @@ export class TeaRoomFlowEngine {
   herbs: HerbSlotState[] = [];
   leaves: FloatingLeaf[] = [];
   motes: SerenityMote[] = [];
+  popups: FloatingPopup[] = [];
   aromaPuffs: AromaPuff[] = [];
 
   kettleMainPulse = 0;
@@ -149,6 +160,7 @@ export class TeaRoomFlowEngine {
   teapotPourTimer = 0;
   activePourCupIdx = 0;
   catPurrPulse = 0;
+  windChimePulse = 0;
 
   currentLiquidColor = '#e59a2d';
   currentSteamTint = '#fbf7ef';
@@ -179,6 +191,8 @@ export class TeaRoomFlowEngine {
   private boilAccumCopper = 0;
   private simTime = 0;
   private telemetryTimer = 0;
+  private popupListeners = new Set<() => void>();
+  private popupSnapshot: readonly FloatingPopup[] = [];
   private lastSessionEpoch = 0;
 
   private recentSteeps: SteepStamp[] = [];
@@ -419,6 +433,48 @@ export class TeaRoomFlowEngine {
     }
   }
 
+  subscribePopups = (listener: () => void): (() => void) => {
+    this.popupListeners.add(listener);
+    return () => {
+      this.popupListeners.delete(listener);
+    };
+  };
+
+  getPopupsSnapshot = (): readonly FloatingPopup[] => this.popupSnapshot;
+
+  private notifyPopups(): void {
+    this.popupSnapshot = [...this.popups];
+    for (const listener of this.popupListeners) {
+      listener();
+    }
+  }
+
+  spawnPopup(x: number, y: number, z: number, text: string, color: string): void {
+    if (this.popups.length >= 12) {
+      this.popups.shift();
+    }
+    this.popups.push({
+      id: this.nextId++,
+      x: x + (Math.random() - 0.5) * 0.08,
+      y,
+      z: z + (Math.random() - 0.5) * 0.08,
+      text,
+      color,
+      createdAt: Date.now(),
+    });
+    this.notifyPopups();
+  }
+
+  pruneExpiredPopups(): void {
+    if (this.popups.length === 0) return;
+    const cutoff = Date.now() - 1400;
+    const next = this.popups.filter((p) => p.createdAt > cutoff);
+    if (next.length !== this.popups.length) {
+      this.popups = next;
+      this.notifyPopups();
+    }
+  }
+
   stokeKettle(isCopper: boolean): void {
     if (isCopper) {
       this.kettleCopperPulse = 1;
@@ -426,6 +482,8 @@ export class TeaRoomFlowEngine {
       this.kettleMainPulse = 1;
     }
     this.spawnSteam(isCopper, 4);
+    const spout = isCopper ? ROOM_POSITIONS.kettleCopperSpout : ROOM_POSITIONS.kettleMainSpout;
+    this.spawnPopup(spout[0], spout[1] + 0.14, spout[2], '+4 Steam', '#ffd99e');
     useGameStore.getState().recordStat('kettleStokes');
     playKettleStoke();
   }
@@ -436,16 +494,33 @@ export class TeaRoomFlowEngine {
     cloud.boopPulse = 1;
     cloud.moisture = Math.min(cloud.maxMoisture, cloud.moisture + 1.2);
     this.releaseRaindrop(cloud, 3);
+    this.spawnPopup(cloud.x, cloud.y + 0.34, cloud.z, '+3 Dew', '#8fd6ff');
     useGameStore.getState().recordStat('cloudsBooped');
   }
 
   rustleHerb(slotIndex: number): void {
     const herb = this.herbs[slotIndex];
-    if (!herb) return;
+    const def = HERB_DEFS[slotIndex];
+    if (!herb || !def) return;
     herb.swayPulse = 1;
     herb.growth = Math.min(1, herb.growth + 0.18);
     if (herb.growth >= 1) {
       this.harvestHerb(slotIndex, false);
+      this.spawnPopup(
+        def.position[0],
+        def.position[1] + 0.72,
+        def.position[2],
+        '+Harvest!',
+        '#ffe17d',
+      );
+    } else {
+      this.spawnPopup(
+        def.position[0],
+        def.position[1] + 0.68,
+        def.position[2],
+        '+Bloom',
+        '#9de59c',
+      );
     }
   }
 
@@ -469,22 +544,36 @@ export class TeaRoomFlowEngine {
       bonus,
       '#f6c453',
     );
+    this.spawnPopup(
+      ROOM_POSITIONS.teapot[0],
+      ROOM_POSITIONS.teapot[1] + 0.65,
+      ROOM_POSITIONS.teapot[2],
+      `+${bonus} Tea`,
+      '#ffd166',
+    );
     playTeaChime();
   }
 
-  petTeaCat(): void {
+  petTeaCat(pos: [number, number, number] = ROOM_POSITIONS.teaCat): void {
     this.catPurrPulse = 1;
     const state = useGameStore.getState();
     state.triggerPurrBoost();
     state.recordStat('catPets');
-    this.spawnMote(
-      ROOM_POSITIONS.teaCat[0],
-      ROOM_POSITIONS.teaCat[1] + 0.52,
-      ROOM_POSITIONS.teaCat[2],
-      0,
-      '#f59e9e',
-    );
+    this.spawnMote(pos[0], pos[1] + 0.52, pos[2], 0, '#f59e9e');
+    this.spawnPopup(pos[0], pos[1] + 0.58, pos[2], '+Purr 1.5x', '#ffb2b2');
     playCatPurr();
+  }
+
+  chimeWindBell(): void {
+    this.windChimePulse = 1;
+    this.spawnPopup(
+      ROOM_POSITIONS.windChime[0],
+      ROOM_POSITIONS.windChime[1] - 0.35,
+      ROOM_POSITIONS.windChime[2],
+      '~Chime~',
+      '#d5f2ee',
+    );
+    playTeaChime();
   }
 
   private releaseRaindrop(cloud: CloudEntity, count = 1): void {
@@ -627,6 +716,8 @@ export class TeaRoomFlowEngine {
     this.kettleCopperPulse = Math.max(0, this.kettleCopperPulse - dt * 2.2);
     this.teapotSteepPulse = Math.max(0, this.teapotSteepPulse - dt * 1.8);
     this.catPurrPulse = Math.max(0, this.catPurrPulse - dt * 1.5);
+    this.windChimePulse = Math.max(0, this.windChimePulse - dt * 1.2);
+    this.pruneExpiredPopups();
 
     // 1. Kettles boil & emit steam wisps
     const boilRate =

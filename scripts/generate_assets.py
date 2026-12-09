@@ -151,7 +151,6 @@ def build_room_shell():
     tatami = make_mat("Tatami", (0.72, 0.68, 0.49), roughness=0.88)
     tatami_trim = make_mat("TatamiTrim", (0.22, 0.29, 0.22), roughness=0.8)
     plaster = make_mat("Plaster", (0.93, 0.89, 0.81), roughness=0.9)
-    shoji_paper = make_mat("ShojiPaper", (0.98, 0.94, 0.84), roughness=0.85, emission=(1.0, 0.92, 0.75), emission_strength=0.18)
     stone = make_mat("HearthStone", (0.32, 0.31, 0.30), roughness=0.86)
 
     # Main floor base
@@ -172,13 +171,15 @@ def build_room_shell():
     add_box("BackWallBottom", (2.6, 0.16, 0.85), (0.2, 2.55, 0.425), plaster, bevel=0.01)
     add_box("BackWallTop", (2.6, 0.16, 0.55), (0.2, 2.55, 3.125), plaster, bevel=0.01)
 
-    # Shoji window inset on back wall
-    add_box("ShojiGlow", (2.5, 0.04, 2.0), (0.2, 2.59, 1.85), shoji_paper, bevel=0.0)
+    # Shoji window inset on back wall (open air view with warm sill & cedar lattice)
+    add_box("WindowSill", (2.64, 0.24, 0.06), (0.2, 2.48, 0.85), wood_warm, bevel=0.01)
     # Shoji lattice mullions
     for x_pos in [-1.05, -0.42, 0.2, 0.82, 1.45]:
-        add_box(f"ShojiV_{x_pos:.2f}", (0.045, 0.09, 2.02), (x_pos, 2.53, 1.85), wood_dark, bevel=0.004)
+        width = 0.055 if x_pos in (-1.05, 1.45) else 0.034
+        add_box(f"ShojiV_{x_pos:.2f}", (width, 0.08, 2.02), (x_pos, 2.53, 1.85), wood_dark, bevel=0.004)
     for z_pos in [0.85, 1.35, 1.85, 2.35, 2.85]:
-        add_box(f"ShojiH_{z_pos:.2f}", (2.54, 0.09, 0.045), (0.2, 2.53, z_pos), wood_dark, bevel=0.004)
+        height = 0.055 if z_pos in (0.85, 2.85) else 0.034
+        add_box(f"ShojiH_{z_pos:.2f}", (2.54, 0.08, height), (0.2, 2.53, z_pos), wood_dark, bevel=0.004)
 
     # Left wall (X = -3.25)
     add_box("LeftWall", (0.16, 5.2, 3.4), (-3.25, 0.0, 1.7), plaster, bevel=0.01)
@@ -596,6 +597,168 @@ def build_tea_cat():
     export_glb("tea_cat.glb")
 
 
+# ---------------------------------------------------------------------------
+# 11. Hanging Glass Wind Chime (Furin)
+# ---------------------------------------------------------------------------
+def build_wind_chime():
+    clear_scene()
+    brass = make_mat("ChimeBrass", (0.76, 0.58, 0.26), roughness=0.34, metallic=0.82)
+    cord = make_mat("ChimeCord", (0.36, 0.22, 0.14), roughness=0.78)
+    glass = make_mat(
+        "ChimeGlass",
+        (0.75, 0.90, 0.88),
+        roughness=0.18,
+        emission=(0.74, 0.92, 0.94),
+        emission_strength=0.22,
+    )
+    wood = make_mat("ChimeClapper", (0.44, 0.27, 0.15), roughness=0.62)
+    paper = make_mat(
+        "TanzakuPaper",
+        (0.99, 0.95, 0.88),
+        roughness=0.86,
+        emission=(1.0, 0.94, 0.82),
+        emission_strength=0.12,
+    )
+    stamp = make_mat("TanzakuStamp", (0.82, 0.36, 0.30), roughness=0.72)
+
+    # Top hanging ring & cord (pivot at origin 0,0,0)
+    add_torus("HangRing", 0.024, 0.006, (0, 0, -0.01), brass, rot=(math.pi / 2, 0, 0))
+    add_cylinder("TopCord", 0.006, 0.13, (0, 0, -0.075), cord, verts=10)
+
+    # Glass bell dome & brass rim
+    add_sphere("BellTop", 0.075, (0, 0, -0.17), glass, scale=(1.0, 1.0, 0.75), segments=22, rings=12)
+    add_cone("BellSkirt", 0.105, 0.068, 0.11, (0, 0, -0.225), glass, verts=24)
+    add_torus("BellRim", 0.104, 0.008, (0, 0, -0.28), brass)
+
+    # Clapper & lower cord
+    add_cylinder("InnerCord", 0.004, 0.24, (0, 0, -0.32), cord, verts=8)
+    add_sphere("Clapper", 0.022, (0, 0, -0.295), wood, segments=12, rings=8)
+
+    # Hanging tanzaku wish strip
+    add_box("TanzakuStrip", (0.076, 0.006, 0.23), (0, 0, -0.53), paper, bevel=0.002)
+    add_box("TanzakuAccent", (0.078, 0.008, 0.036), (0, 0, -0.445), stamp, bevel=0.002)
+
+    export_glb("wind_chime.glb")
+
+
+# ---------------------------------------------------------------------------
+# 12. Bamboo Matcha Whisk & Tea Bowl Set (Chasen)
+# ---------------------------------------------------------------------------
+def build_bamboo_whisk():
+    clear_scene()
+    walnut = make_mat("TrayWalnut", (0.28, 0.17, 0.10), roughness=0.58)
+    bamboo = make_mat("GoldenBamboo", (0.82, 0.69, 0.40), roughness=0.48)
+    thread = make_mat("WhiskThread", (0.18, 0.14, 0.12), roughness=0.8)
+    bowl_glaze = make_mat("WhiskBowlCream", (0.92, 0.88, 0.79), roughness=0.28)
+    matcha_foam = make_mat(
+        "MatchaFoam",
+        (0.32, 0.64, 0.28),
+        roughness=0.45,
+        emission=(0.34, 0.66, 0.28),
+        emission_strength=0.16,
+    )
+
+    # Small serving tray
+    add_box("WhiskTray", (0.32, 0.21, 0.018), (0, 0, 0.009), walnut, bevel=0.006)
+
+    # Bamboo chasen whisk on left side of tray
+    wx, wy = -0.075, 0.01
+    add_cylinder("WhiskHandle", 0.030, 0.075, (wx, wy, 0.055), bamboo, verts=18)
+    add_torus("WhiskNode", 0.032, 0.006, (wx, wy, 0.025), bamboo)
+    add_torus("WhiskBinding", 0.031, 0.005, (wx, wy, 0.092), thread)
+
+    # Curved bamboo tines crown
+    num_tines = 16
+    for i in range(num_tines):
+        ang = i * (2 * math.pi / num_tines)
+        ca, sa = math.cos(ang), math.sin(ang)
+        pts = [
+            (wx + ca * 0.028, wy + sa * 0.028, 0.094),
+            (wx + ca * 0.048, wy + sa * 0.048, 0.145),
+            (wx + ca * 0.052, wy + sa * 0.052, 0.195),
+            (wx + ca * 0.034, wy + sa * 0.034, 0.222),
+        ]
+        add_tube_curve(f"WhiskTine_{i}", pts, 0.0032, bamboo, bevel_res=3)
+
+    # Matcha bowl beside whisk with frothy jade tea
+    bx, by = 0.075, 0.015
+    add_cylinder("MatchaBowlFoot", 0.052, 0.014, (bx, by, 0.024), bowl_glaze, verts=20)
+    add_cone("MatchaBowlBody", 0.055, 0.092, 0.076, (bx, by, 0.068), bowl_glaze, verts=24)
+    add_torus("MatchaBowlRim", 0.090, 0.008, (bx, by, 0.106), bowl_glaze)
+    add_cylinder("MatchaTea", 0.080, 0.012, (bx, by, 0.092), matcha_foam, verts=22)
+
+    # Bamboo chashaku scoop resting across the front of the tray
+    scoop_pts = [
+        (-0.11, -0.065, 0.026),
+        (0.0, -0.068, 0.026),
+        (0.085, -0.065, 0.032),
+        (0.115, -0.062, 0.024),
+    ]
+    add_tube_curve("ChashakuScoop", scoop_pts, 0.006, bamboo, bevel_res=4)
+
+    export_glb("bamboo_whisk.glb")
+
+
+# ---------------------------------------------------------------------------
+# 13. Stacked Ceramic Bowls on Linen Cloth
+# ---------------------------------------------------------------------------
+def build_ceramic_bowls():
+    clear_scene()
+    linen = make_mat("TeaLinen", (0.88, 0.83, 0.74), roughness=0.92)
+    glaze_cream = make_mat("GlazeCream", (0.94, 0.90, 0.82), roughness=0.26)
+    glaze_celadon = make_mat("GlazeCeladon", (0.68, 0.80, 0.74), roughness=0.24)
+    glaze_ochre = make_mat("GlazeOchre", (0.80, 0.54, 0.34), roughness=0.30)
+    clay_foot = make_mat("StonewareClay", (0.48, 0.36, 0.27), roughness=0.82)
+
+    # Folded linen cloth under bowls
+    add_box("LinenCloth", (0.28, 0.26, 0.014), (0, 0, 0.007), linen, bevel=0.005)
+
+    bowls = [
+        ("BottomBowl", (0.0, 0.0, 0.014), (0.0, 0.0, 0.0), 0.115, 0.095, glaze_cream),
+        ("MiddleBowl", (0.008, -0.006, 0.072), (0.07, -0.05, 0.35), 0.106, 0.088, glaze_celadon),
+        ("TopBowl", (-0.006, 0.008, 0.128), (-0.08, 0.06, -0.25), 0.092, 0.078, glaze_ochre),
+    ]
+    for name, (bx, by, bz), (rx, ry, rz), r_top, h, mat in bowls:
+        r_bot = r_top * 0.54
+        foot = add_cylinder(f"{name}_Foot", r_bot * 0.92, 0.014, (bx, by, bz + 0.007), clay_foot, rot=(rx, ry, rz), verts=22)
+        foot.rotation_euler = (rx, ry, rz)
+        body = add_cone(f"{name}_Body", r_bot, r_top, h, (bx, by, bz + 0.012 + h * 0.5), mat, rot=(rx, ry, rz), verts=24)
+        body.rotation_euler = (rx, ry, rz)
+        rim = add_torus(f"{name}_Rim", r_top - 0.003, 0.008, (bx, by, bz + 0.012 + h), mat, rot=(rx, ry, rz))
+        rim.rotation_euler = (rx, ry, rz)
+
+    export_glb("ceramic_bowls.glb")
+
+
+# ---------------------------------------------------------------------------
+# 14. Plush Sleeping Cat Cushion (Zabuton Bed)
+# ---------------------------------------------------------------------------
+def build_cat_cushion():
+    clear_scene()
+    terracotta = make_mat("CushionTerracotta", (0.76, 0.44, 0.34), roughness=0.90)
+    cream = make_mat("CushionFleece", (0.96, 0.92, 0.84), roughness=0.94)
+    trim = make_mat("CushionTrim", (0.86, 0.71, 0.46), roughness=0.82)
+    blanket = make_mat("KnitBlanket", (0.48, 0.59, 0.50), roughness=0.92)
+
+    # Sunken cream fleece center pillow
+    add_sphere("InnerPillow", 0.38, (0, 0, 0.05), cream, scale=(1.02, 1.02, 0.18), segments=24, rings=12)
+    # Quilted terracotta bolster ring around the bed
+    add_torus("OuterBolster", 0.46, 0.092, (0, 0, 0.092), terracotta, major_seg=32, minor_seg=14)
+    # Cozy braided trim cord
+    add_torus("PipingTrim", 0.38, 0.018, (0, 0, 0.105), trim, major_seg=28, minor_seg=10)
+
+    # Small corner yarn tassels / tufts
+    for idx, ang in enumerate([0.6, 2.2, 3.8, 5.3]):
+        tx = math.cos(ang) * 0.52
+        ty = math.sin(ang) * 0.52
+        add_sphere(f"Tuft_{idx}", 0.036, (tx, ty, 0.055), trim, scale=(1.1, 1.1, 0.8), segments=12, rings=8)
+
+    # Folded sage knit throw draped along one side of the bolster
+    add_box("FoldedThrow", (0.28, 0.18, 0.055), (-0.34, 0.28, 0.13), blanket, rot=(0.18, -0.22, 0.68), bevel=0.022)
+
+    export_glb("cat_cushion.glb")
+
+
 if __name__ == "__main__":
     build_room_shell()
     build_kettle()
@@ -610,4 +773,8 @@ if __name__ == "__main__":
     build_teacup()
     build_lantern()
     build_tea_cat()
+    build_wind_chime()
+    build_bamboo_whisk()
+    build_ceramic_bowls()
+    build_cat_cushion()
     print("All Kettle & Cloud 3D assets generated successfully!")
