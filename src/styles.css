@@ -193,6 +193,53 @@ body,
   opacity: 0.55;
 }
 
+.aroma-progress {
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid var(--surface-border);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.aroma-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.69rem;
+  font-weight: 600;
+}
+
+.aroma-progress-label {
+  color: var(--ink-muted);
+}
+
+.aroma-progress-value {
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+
+.aroma-progress-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(112, 86, 58, 0.14);
+  overflow: hidden;
+}
+
+.mood-twilight .aroma-progress-track {
+  background: rgba(226, 206, 178, 0.14);
+}
+
+.aroma-progress-fill {
+  height: 100%;
+  min-width: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent), var(--gold));
+  transition: width 0.3s ease;
+}
+
 /* Top-Right Controls */
 .top-controls {
   position: fixed;
@@ -264,13 +311,24 @@ body,
   color: #fffaf3;
 }
 
-.ready-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #ffe17d;
+.ceremony-btn.is-ready {
+  box-shadow: 0 0 0 2px rgba(235, 179, 52, 0.36);
+}
+
+.ceremony-ready-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  line-height: 1.3;
+  background: rgba(255, 229, 138, 0.28);
+  color: #ffe89e;
+  border: 1px solid rgba(255, 229, 138, 0.55);
   @media (prefers-reduced-motion: no-preference) {
-    animation: gentle-pulse 2s ease-in-out infinite;
+    animation: gentle-pulse 2.2s ease-in-out infinite;
   }
 }
 
@@ -361,6 +419,37 @@ body,
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  transition:
+    box-shadow 0.22s ease,
+    border-color 0.22s ease;
+}
+
+.drawer-toggle.has-affordable {
+  border-color: rgba(184, 102, 58, 0.45);
+  box-shadow: 0 0 14px rgba(184, 102, 58, 0.28);
+}
+
+.drawer-badge {
+  position: absolute;
+  top: -7px;
+  left: -7px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--sage);
+  color: #fffaf3;
+  font-family: var(--font-sans);
+  font-size: 0.66rem;
+  font-weight: 800;
+  line-height: 18px;
+  text-align: center;
+  box-shadow:
+    0 2px 8px rgba(74, 120, 86, 0.45),
+    0 0 0 2px var(--surface-strong);
+  @media (prefers-reduced-motion: no-preference) {
+    animation: badge-glow 2.4s ease-in-out infinite;
+  }
 }
 
 .drawer-panel {
@@ -580,6 +669,24 @@ dialog.ceremony-dialog::backdrop {
   font-weight: 600;
 }
 
+.dialog-aroma-progress {
+  padding: 10px 13px;
+  border-radius: 13px;
+  background: var(--surface);
+  border: 1px solid var(--surface-border);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.dialog-aroma-progress .aroma-progress-head {
+  font-size: 0.76rem;
+}
+
+.dialog-aroma-progress .aroma-progress-track {
+  height: 7px;
+}
+
 .dialog-note {
   margin: 0;
   font-size: 0.8rem;
@@ -646,8 +753,22 @@ dialog.ceremony-dialog::backdrop {
     transform: scale(1);
   }
   50% {
-    opacity: 0.45;
-    transform: scale(0.8);
+    opacity: 0.72;
+    transform: scale(0.92);
+  }
+}
+
+@keyframes badge-glow {
+  0%,
+  100% {
+    box-shadow:
+      0 2px 8px rgba(74, 120, 86, 0.45),
+      0 0 0 2px var(--surface-strong);
+  }
+  50% {
+    box-shadow:
+      0 2px 14px rgba(74, 120, 86, 0.72),
+      0 0 0 3px var(--surface-strong);
   }
 }
 
